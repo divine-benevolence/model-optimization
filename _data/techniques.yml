@@ -2076,7 +2076,7 @@
   data: train
   cost: 2
   risk: 1
-  gain: "4–8× (GQA) to ~50× (MLA vs MHA) smaller KV cache"
+  gain: "8–16× (GQA-8) to ~28–57× (MLA vs MHA, by head count) smaller KV cache"
   hw: "Every LLM server"
   models: [llm, vlm, moe]
   targets: [any]

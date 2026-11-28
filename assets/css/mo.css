@@ -687,6 +687,23 @@ details.check > :not(summary) { margin: 0; padding: 0 .95rem .85rem 3rem; font-s
 .stage-list .sg { font-family: var(--f-mono); font-size: .58rem; text-transform: uppercase; letter-spacing: .08em; color: var(--ink-3); }
 .stage-list button { border: 0; background: transparent; color: var(--ink-3); cursor: pointer; font-size: .9rem; }
 
+/* compatibility matrix */
+.compat-wrap { overflow-x: auto; margin: 1.2rem 0 .5rem; border: 1px solid var(--rule); border-radius: var(--r); background: var(--surface); scrollbar-width: thin; }
+.prose table.compat { width: auto; border-collapse: separate; border-spacing: 0; font-family: var(--f-ui); font-size: .72rem; }
+.prose .compat th, .prose .compat td { border: 0; padding: 0; }
+.prose .compat thead th { height: 2rem; min-width: 1.75rem; text-align: center; vertical-align: bottom; padding-bottom: .3rem; font-family: var(--f-ui); font-weight: 700; font-size: .7rem; letter-spacing: -.01em; text-transform: none; color: var(--ink); background: var(--surface); border-bottom: 1px solid var(--rule); }
+.prose .compat tbody th { text-align: left; white-space: nowrap; padding: 0 .7rem 0 .6rem; font-weight: 400; color: var(--ink-3); border-right: 1px solid var(--rule); background: var(--surface); position: sticky; left: 0; }
+.prose .compat tbody th a { display: inline-block; width: 1.6rem; font-weight: 700; color: var(--ink); text-decoration: none; }
+.prose .compat td { width: 1.75rem; height: 1.65rem; text-align: center; color: var(--ink-4); border-bottom: 1px solid color-mix(in oklab, var(--rule) 50%, transparent); border-right: 1px solid color-mix(in oklab, var(--rule) 50%, transparent); cursor: default; font-weight: 400; }
+.prose .compat td[title] { cursor: pointer; }
+.prose .compat td.cx-self { background: var(--sunk); }
+.prose .compat .cx-good, .prose .compat .cx-info { color: var(--c2); background: color-mix(in oklab, var(--c2) 8%, transparent); }
+.prose .compat .cx-order { color: var(--c1); background: color-mix(in oklab, var(--c1) 8%, transparent); }
+.prose .compat .cx-redundant { color: var(--c4); background: color-mix(in oklab, var(--c4) 10%, transparent); }
+.prose .compat .cx-clash { color: var(--c5); background: color-mix(in oklab, var(--c5) 10%, transparent); font-weight: 700; }
+.compat-key { display: flex; flex-wrap: wrap; gap: .3rem 1.1rem; font-family: var(--f-ui); font-size: .76rem; }
+.compat-key .cx-good { color: var(--c2); } .compat-key .cx-order { color: var(--c1); } .compat-key .cx-redundant { color: var(--c4); } .compat-key .cx-clash { color: var(--c5); }
+
 /* ---------------------------------------------------------------- home -- */
 .home-hero { display: grid; grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr); gap: 2.5rem; align-items: center; margin: .5rem 0 3rem; font-family: var(--f-ui); }
 .hh-kicker { font-family: var(--f-mono); font-size: .68rem; text-transform: uppercase; letter-spacing: .12em; color: var(--ink-3); margin-bottom: 1rem; }

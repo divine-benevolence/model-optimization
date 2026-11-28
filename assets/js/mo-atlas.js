@@ -281,6 +281,39 @@
     });
   }
 
-  function init() { initTable(); initFinder(); initBuilder(); }
+  // ------------------------------------------------------ compatibility
+  function initMatrix() {
+    var box = doc.getElementById('compat'); if (!box) return;
+    var ids = (box.getAttribute('data-ids') || '').split(',').filter(Boolean);
+    cat().then(function (C) {
+      var M = byId(C); ids = ids.filter(function (i) { return M[i]; });
+      function rel(a, b) {
+        if (a === b) return null;
+        var k = null;
+        RULES.forEach(function (r) { if ((r[0] === a && r[1] === b) || (r[0] === b && r[1] === a)) k = { kind: r[2], msg: r[3] }; });
+        if (!k && ((M[a].clashes_with || []).indexOf(b) !== -1 || (M[b].clashes_with || []).indexOf(a) !== -1)) k = { kind: 'clash', msg: M[a].name + ' and ' + M[b].name + ' clash (see their spec cards).' };
+        if (!k && ((M[a].stacks_with || []).indexOf(b) !== -1 || (M[b].stacks_with || []).indexOf(a) !== -1)) k = { kind: 'good', msg: M[a].name + ' stacks with ' + M[b].name + '.' };
+        return k;
+      }
+      var SYM = { good: '●', info: '●', order: '◐', redundant: '≈', clash: '✕' };
+      var html = '<div class="compat-wrap"><table class="compat"><thead><tr><th></th>' + ids.map(function (i) { return '<th scope="col"><span>' + h(M[i].symbol) + '</span></th>'; }).join('') + '</tr></thead><tbody>';
+      ids.forEach(function (a) {
+        html += '<tr><th scope="row"><a href="' + link(M[a]) + '">' + h(M[a].symbol) + '</a><span>' + h(M[a].name) + '</span></th>';
+        ids.forEach(function (b) {
+          var r = rel(a, b);
+          if (a === b) html += '<td class="cx-self"></td>';
+          else if (!r) html += '<td></td>';
+          else html += '<td class="cx-' + r.kind + '" title="' + h(M[a].name + ' × ' + M[b].name + ': ' + r.msg) + '">' + SYM[r.kind] + '</td>';
+        });
+        html += '</tr>';
+      });
+      html += '</tbody></table></div><div class="compat-key"><span class="cx-good">● composes</span><span class="cx-order">◐ order-sensitive</span><span class="cx-redundant">≈ redundant</span><span class="cx-clash">✕ clash</span></div><p class="lab-note" id="compatNote">Hover or tap a cell for the reason.</p>';
+      box.innerHTML = html;
+      var note = doc.getElementById('compatNote');
+      box.addEventListener('click', function (e) { var td = e.target.closest('td[title]'); if (td && note) note.textContent = td.getAttribute('title'); });
+    });
+  }
+
+  function init() { initTable(); initFinder(); initBuilder(); initMatrix(); }
   if (doc.readyState === 'loading') doc.addEventListener('DOMContentLoaded', init); else init();
 })(typeof window !== 'undefined' ? window : this);
