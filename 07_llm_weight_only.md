@@ -113,7 +113,7 @@ INT4 g128: GPTQ             4.538e-04
 INT4 g128: GPTQ + act-order 3.602e-04
 ```
 
-<div class="lab" data-lab="gptq"><noscript>Interactive lab: output error of round-to-nearest vs GPTQ on a 16×64 layer as columns are processed, for 2–8 bits and three dampening values.</noscript></div>
+<div class="lab" data-lab="gptq" id="lab-gptq"><noscript>Interactive lab: output error of round-to-nearest vs GPTQ on a 16×64 layer as columns are processed, for 2–8 bits and three dampening values.</noscript></div>
 
 <div class="callout practice"><span class="ct">In practice</span>
 <p>Defaults that work: 128–512 calibration sequences of 2048 tokens from a general corpus (C4, FineWeb) or the target domain; group size 128; symmetric or asymmetric (asymmetric is slightly better at 4 bits); dampening 0.01, raised to 0.1 if the Cholesky fails; act-order on with <em>static groups</em> so kernels need no per-column index gather. Quantize layers sequentially and feed each layer the inputs produced by the already-quantized layers before it. A 70 B model takes a few GPU-hours.</p>

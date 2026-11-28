@@ -83,7 +83,8 @@
     if (navBtn) navBtn.setAttribute('aria-expanded', String(open));
     if (persist && desktop()) store.set('mo-rf-closed', !open);
   }
-  setNav(desktop() && !store.get('mo-rf-closed', false), false);
+  // wide instrument pages (home, Table, Finder, Bench) start with the contents closed so the Table fits
+  setNav(desktop() && !store.get('mo-rf-closed', false) && !document.body.classList.contains('is-wide'), false);
   if (navBtn) navBtn.addEventListener('click', function () { setNav(!document.body.classList.contains('rf-open'), true); });
   if (scrim) scrim.addEventListener('click', function () { setNav(false, false); });
   window.addEventListener('resize', function () { if (!desktop() && document.body.classList.contains('rf-open') && scrim) scrim.hidden = false; });

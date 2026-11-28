@@ -42,7 +42,7 @@ Order matters for three reasons. **Criteria must see the right tensor** — a pr
 
 ## The compatibility matrix
 
-Each cell summarises how the row and column techniques interact when both are in a stack: **●** composes well, **◐** composes if ordered correctly, **≈** redundant (two tools for the same job), **✕** clash, blank = independent. Hover a cell for the reason.
+Each cell summarises how the row and column techniques interact when both are in a stack: **●** composes well, **→** composes if ordered correctly, **≈** redundant (two tools for the same job), **✕** clash, blank = independent. Hover a cell for the reason.
 
 <div class="wide" id="compat" data-ids="bnfold,cle,smooth,quarot,spin,gptq,awq,adaround,mse,fp4wa,kvq,qat,qad,lora,qlora,nm,sparsegpt,wanda,llmstruct,expertprune,specdec,lptrain"><noscript>A matrix of 22 key techniques showing which pairs compose, require ordering, are redundant or clash. The same data is in techniques.json (stacks_with, clashes_with).</noscript></div>
 

@@ -70,7 +70,7 @@ Two readings. Information-theoretically a 4-bit Gaussian code could be stored in
 
 Three layouts dominate. **Dense** packing writes values back to back in a bitstream: no waste, but some values straddle two words and need an extra shift-and-OR to reassemble. **Word-aligned** packing puts ⌊32/b⌋ values in each 32-bit word and wastes the remainder — 10 three-bit values and 2 idle bits per word. **Bit-plane** (bit-sliced) packing stores bit *k* of 32 consecutive values in one word: $b$ words for 32 values, perfectly aligned, and the planes can be read selectively.
 
-<div class="lab" data-lab="pack"><noscript>Interactive lab: storage efficiency, values per word, straddling fraction and unpack cost for 1–8-bit values in 8- or 32-bit words, packed densely, word-aligned, or as bit-planes.</noscript></div>
+<div class="lab" data-lab="pack" id="lab-pack"><noscript>Interactive lab: storage efficiency, values per word, straddling fraction and unpack cost for 1–8-bit values in 8- or 32-bit words, packed densely, word-aligned, or as bit-planes.</noscript></div>
 
 ```python
 import numpy as np

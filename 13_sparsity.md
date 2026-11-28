@@ -50,7 +50,7 @@ CSR with 16-bit column indices *doubles* the cost of each surviving weight, so a
 
 ## Structured vs unstructured
 
-<div class="lab" data-lab="nm"><noscript>Interactive lab: the same 16×16 weight matrix masked by unstructured magnitude pruning, 2:4, 4:8, 1:4, 4×4 blocks and whole rows, with the weight energy kept, index bits per kept weight, and which hardware can exploit each.</noscript></div>
+<div class="lab" data-lab="nm" id="lab-nm"><noscript>Interactive lab: the same 16×16 weight matrix masked by unstructured magnitude pruning, 2:4, 4:8, 1:4, 4×4 blocks and whole rows, with the weight energy kept, index bits per kept weight, and which hardware can exploit each.</noscript></div>
 
 | Pattern | Granularity | Accuracy at 50 % | Speed-up on | Metadata |
 |---|---|---|---|---|

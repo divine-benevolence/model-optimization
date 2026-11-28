@@ -24,7 +24,7 @@
       else if ((s === 3 && b > j && b < 8) || (s === 5 && b >= 8)) { fill = 'var(--c1)'; op = 0.35 + 0.4 * v; }
       out += R(x0 + b * cw, y0 + a * ch, cw - 2, ch - 2, fill, { op: op, rx: 2 });
     }
-    out += T(x0, 14, sparse ? 'W (rows = outputs, columns = inputs) · mask chosen column by column' : 'W (rows = outputs, columns = inputs) · block B = 8 columns');
+    out += T(x0, 14, sparse ? 'W (rows: outputs · cols: inputs) · mask per block' : 'W (rows: outputs · cols: inputs) · block = 8 cols');
     out += L(x0 + 8 * cw - 1, y0 - 4, x0 + 8 * cw - 1, y0 + rows * ch + 2, 'var(--ink-3)', { dash: '3 2' });
     if (s === 1) out += T(x0 + cols * cw + 10, y0 + 30, 'H = 2XXᵀ + λI') + T(x0 + cols * cw + 10, y0 + 46, 'U = chol(H⁻¹)ᵀ');
     if (s === 3) out += P('M' + (x0 + j * cw + 11) + ',' + (y0 + rows * ch + 8) + ' C' + (x0 + j * cw + 40) + ',' + (y0 + rows * ch + 26) + ' ' + (x0 + 7 * cw) + ',' + (y0 + rows * ch + 26) + ' ' + (x0 + 7 * cw + 11) + ',' + (y0 + rows * ch + 8), 'var(--c1)', { w: 1.5 }) + T(x0 + j * cw + 30, y0 + rows * ch + 36, '− err · U[j, j+1:]', { fill: 'var(--c1)' });

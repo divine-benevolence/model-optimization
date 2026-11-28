@@ -246,7 +246,7 @@ On SRAM-only machines, **quantization is capacity**: halving bits halves the num
 
 ## Side by side
 
-<div class="lab" data-lab="dataflow"><noscript>Interactive lab: the same CNN, MobileNet-like or tiny transformer mapped onto a time-multiplexed NPU and onto a spatial dataflow pipeline, with MAC budget, SRAM, DRAM bandwidth and weight/activation bit-widths; shows latency, throughput, whether weights fit, and Gantt charts of both schedules.</noscript></div>
+<div class="lab" data-lab="dataflow" id="lab-dataflow"><noscript>Interactive lab: the same CNN, MobileNet-like or tiny transformer mapped onto a time-multiplexed NPU and onto a spatial dataflow pipeline, with MAC budget, SRAM, DRAM bandwidth and weight/activation bit-widths; shows latency, throughput, whether weights fit, and Gantt charts of both schedules.</noscript></div>
 
 | Optimization | On an NPU overlay | On spatial dataflow |
 |---|---|---|

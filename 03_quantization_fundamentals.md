@@ -130,11 +130,11 @@ How many values share one scale? The finer the granularity, the better each scal
 
 Per-channel scales cannot fix **input channels** that are loud in every row — the per-row scale is set by the loud column and everyone else in the row pays. Only groups along the input dimension, or the transforms of Chapter 8, fix that.
 
-<div class="lab" data-lab="gran"><noscript>Interactive lab: SQNR and bits per weight for per-tensor, per-channel and per-group quantization of a weight matrix whose rows have different scales and some columns carry outliers.</noscript></div>
+<div class="lab" data-lab="gran" id="lab-gran"><noscript>Interactive lab: SQNR and bits per weight for per-tensor, per-channel and per-group quantization of a weight matrix whose rows have different scales and some columns carry outliers.</noscript></div>
 
 Group scales cost bits. A 16-bit scale per 128 weights adds 0.125 bits per weight; per 32 adds 0.5. Count them when you compare formats:
 
-<div class="lab" data-lab="bpw"><noscript>Interactive lab: effective bits per weight and model size for BF16, FP8, INT8, Q8_0, MXFP8, INT4 g128/g32, Q4_K, NVFP4, MXFP4, INT3 and ternary.</noscript></div>
+<div class="lab" data-lab="bpw" id="lab-bpw"><noscript>Interactive lab: effective bits per weight and model size for BF16, FP8, INT8, Q8_0, MXFP8, INT4 g128/g32, Q4_K, NVFP4, MXFP4, INT3 and ternary.</noscript></div>
 
 ## Static vs dynamic
 

@@ -52,7 +52,7 @@ Laplace  8 bits: c* = 6.86 sigma   max|x| = 8.29   MSE(max)/MSE(c*) =  1.28x
 
 At 8 bits, clipping hardly matters; at 4 bits, the naive range wastes a large factor of MSE; heavier tails want a wider clip in absolute terms but a narrower one relative to the maximum. Every method below is a different way to find the bottom of this curve — or a different definition of “error”.
 
-<div class="lab" data-lab="calib"><noscript>Interactive lab: a histogram of Gaussian, Laplace, outlier-laden or post-ReLU data with the clip threshold chosen by min–max, percentile, MSE, KL or ACIQ, and the SQNR each achieves.</noscript></div>
+<div class="lab" data-lab="calib" id="lab-calib"><noscript>Interactive lab: a histogram of Gaussian, Laplace, outlier-laden or post-ReLU data with the clip threshold chosen by min–max, percentile, MSE, KL or ACIQ, and the SQNR each achieves.</noscript></div>
 
 ## Min–max and EMA
 

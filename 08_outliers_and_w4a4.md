@@ -213,7 +213,7 @@ full Hadamard     : INT4/token 19.02 dB | NVFP4 20.21 dB | MXFP4 18.96 dB
 
 The toy reproduces the inversion. A Hadamard rotation is worth almost 10 dB to INT4 with one scale per token — and *costs* NVFP4 more than 2 dB, because the 16-value block scale was already containing the outliers and the rotation leaks their energy into every block. MXFP4, with its coarser power-of-two scale and 32-value blocks, sits in between and gains a little from either rotation here; the accuracy collapse reported for global rotations on real models involves effects (massive activations, interactions across layers) that a single synthetic tensor does not capture, and block-wise rotation is the safe choice.
 
-<div class="lab" data-lab="rotate"><noscript>Interactive lab: a 256-dimensional activation with adjustable outlier channels, before and after a Walsh–Hadamard rotation, with INT4, NVFP4 and MXFP4 quantization SQNR.</noscript></div>
+<div class="lab" data-lab="rotate" id="lab-rotate"><noscript>Interactive lab: a 256-dimensional activation with adjustable outlier channels, before and after a Walsh–Hadamard rotation, with INT4, NVFP4 and MXFP4 quantization SQNR.</noscript></div>
 
 <div class="callout hw"><span class="ct">Hardware</span>
 <p>W4A4 only buys math throughput where 4-bit tensor cores exist: Blackwell (NVFP4 and MXFP4, about 2× FP8 dense throughput on B200) and AMD MI350-class (MXFP4). On Hopper, a W4A4 checkpoint must dequantize to FP8 — use W8A8 FP8 there, or W4A8 (INT4/FP4 weights, FP8 math, as in QServe) when memory is the limit.</p>

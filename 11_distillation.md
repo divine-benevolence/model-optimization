@@ -24,7 +24,7 @@ $$p_i^{(T)} = \frac{\exp(z_i / T)}{\sum_j \exp(z_j / T)},\qquad \mathcal{L}_{\te
 
 The $T^2$ factor keeps the soft-target gradients on the same scale as the hard-label gradients, since softened gradients shrink as $1/T^2$.
 
-<div class="lab" data-lab="kd"><noscript>Interactive lab: a teacher’s and a student’s class probabilities at temperature T, with the probability mass on non-top classes and forward and reverse KL.</noscript></div>
+<div class="lab" data-lab="kd" id="lab-kd"><noscript>Interactive lab: a teacher’s and a student’s class probabilities at temperature T, with the probability mass on non-top classes and forward and reverse KL.</noscript></div>
 
 ## Response (logit) distillation
 

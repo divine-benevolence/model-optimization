@@ -106,7 +106,7 @@ float4_e2m1fn  bits 4  max       6  min normal 1         distinct finite values 
 E2M1 magnitudes: [0.0, 0.5, 1.0, 1.5, 2.0, 3.0, 4.0, 6.0]
 ```
 
-<div class="lab" data-lab="formats"><noscript>Interactive lab: every representable value of INT4, FP4, NF4, FP6, FP8, posits and a 4-bit log format plotted on a number line, linear or logarithmic.</noscript></div>
+<div class="lab" data-lab="formats" id="lab-formats"><noscript>Interactive lab: every representable value of INT4, FP4, NF4, FP6, FP8, posits and a 4-bit log format plotted on a number line, linear or logarithmic.</noscript></div>
 
 ## MX formats
 

@@ -79,7 +79,8 @@
       if (!mOk || !tOk) return;
       var g = 0; (q.goals || []).forEach(function (x) { if (t.goals.indexOf(x) !== -1) g++; });
       if ((q.goals || []).length && g === 0) return;
-      var s = 3 * (t.models.indexOf(q.model) !== -1 ? 1 : 0.6) + 3 * (t.targets.indexOf(q.target) !== -1 ? 1 : 0.6) + 2.2 * g + 0.6 * t.maturity - tolW * t.risk - 0.35 * t.cost;
+      var specific = t.targets.indexOf(q.target) !== -1 && t.targets.length <= 2 ? 1.5 : 0;     // built for this hardware
+      var s = 3 * (t.models.indexOf(q.model) !== -1 ? 1 : 0.6) + 3 * (t.targets.indexOf(q.target) !== -1 ? 1 : 0.6) + specific + 2.2 * g + 0.6 * t.maturity - tolW * t.risk - 0.35 * t.cost;
       var why = [t.targets.indexOf(q.target) !== -1 ? q.target : 'any target', 'needs ' + t.needs, STAGES[t.stage]];
       var rec = { t: t, score: s, why: why.join(' · ') };
       if (DATA_LV[t.needs] > have) stretch.push(rec); else out.push(rec);
@@ -295,7 +296,7 @@
         if (!k && ((M[a].stacks_with || []).indexOf(b) !== -1 || (M[b].stacks_with || []).indexOf(a) !== -1)) k = { kind: 'good', msg: M[a].name + ' stacks with ' + M[b].name + '.' };
         return k;
       }
-      var SYM = { good: '●', info: '●', order: '◐', redundant: '≈', clash: '✕' };
+      var SYM = { good: '●', info: '●', order: '→', redundant: '≈', clash: '✕' };
       var html = '<div class="compat-wrap"><table class="compat"><thead><tr><th></th>' + ids.map(function (i) { return '<th scope="col"><span>' + h(M[i].symbol) + '</span></th>'; }).join('') + '</tr></thead><tbody>';
       ids.forEach(function (a) {
         html += '<tr><th scope="row"><a href="' + link(M[a]) + '">' + h(M[a].symbol) + '</a><span>' + h(M[a].name) + '</span></th>';
@@ -307,7 +308,7 @@
         });
         html += '</tr>';
       });
-      html += '</tbody></table></div><div class="compat-key"><span class="cx-good">● composes</span><span class="cx-order">◐ order-sensitive</span><span class="cx-redundant">≈ redundant</span><span class="cx-clash">✕ clash</span></div><p class="lab-note" id="compatNote">Hover or tap a cell for the reason.</p>';
+      html += '</tbody></table></div><div class="compat-key"><span class="cx-good">● composes</span><span class="cx-order">→ order-sensitive</span><span class="cx-redundant">≈ redundant</span><span class="cx-clash">✕ clash</span></div><p class="lab-note" id="compatNote">Hover or tap a cell for the reason.</p>';
       box.innerHTML = html;
       var note = doc.getElementById('compatNote');
       box.addEventListener('click', function (e) { var td = e.target.closest('td[title]'); if (td && note) note.textContent = td.getAttribute('title'); });

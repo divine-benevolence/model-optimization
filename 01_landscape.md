@@ -75,7 +75,7 @@ prefill, 2048 tok  intensity  1365.3 FLOP/B  -> compute-bound
 
 The bounds are ceilings, not predictions: real kernels reach 60–85 % of bandwidth, and the KV cache adds traffic that grows with context length. But the *shape* is right, and it tells you what each technique can and cannot do. Move the sliders below: at batch 1 every scheme is a horizontal line set by bytes per weight; past the knee the curves bend and only a faster math format helps.
 
-<div class="lab" data-lab="roofline"><noscript>Interactive lab: tokens per second against batch size for BF16, FP8, INT4 weight-only and NVFP4 on H100, B200 and RTX 4090, with the memory-bound and compute-bound regions.</noscript></div>
+<div class="lab" data-lab="roofline" id="lab-roofline"><noscript>Interactive lab: tokens per second against batch size for BF16, FP8, INT4 weight-only and NVFP4 on H100, B200 and RTX 4090, with the memory-bound and compute-bound regions.</noscript></div>
 
 <div class="callout pitfall"><span class="ct">Pitfall</span>
 <p>“We quantized to INT4 and it got no faster” almost always means one of three things: the workload was compute-bound (large-batch prefill) and the kernel still did BF16 math; the target has no 4-bit matrix unit (Hopper has FP8 but no FP4/INT4 tensor cores); or the time was never in the matmuls — it was in attention, sampling, launch overhead or the host.</p>
