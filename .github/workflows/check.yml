@@ -1,0 +1,58 @@
+name: Check site
+
+# Builds the site and runs the lab and instrument tests on every push and pull request.
+# GitHub Pages still builds and publishes the site from the branch.
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: No inline styles in content
+        run: |
+          if grep -n 'style="' [0-9]*.md README.md atlas.md finder.md labs.md glossary.md; then
+            echo "Use a CSS class instead of inline styles."; exit 1
+          fi
+
+      - name: Setup Ruby
+        uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: "3.2"
+          bundler-cache: true
+
+      - name: Build with Jekyll
+        run: bundle exec jekyll build --baseurl "/model-optimization"
+        env:
+          JEKYLL_ENV: production
+
+      - name: Generated JSON is valid
+        run: |
+          node -e "JSON.parse(require('fs').readFileSync('_site/assets/data/search.json','utf8'))"
+          node -e "const j=JSON.parse(require('fs').readFileSync('_site/assets/data/techniques.json','utf8')); if (j.techniques.length !== 99) throw new Error('expected 99 techniques')"
+
+      - name: Lab and instrument tests
+        run: node tools/test_labs.js _site/assets/data/techniques.json
+
+  snippets:
+    # Re-runs every executable Python block and reports blocks whose printed output no longer matches.
+    # Library versions can shift low-order digits, so this job informs rather than blocks.
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install numeric stack (CPU)
+        run: pip install numpy scipy ml_dtypes && pip install torch --index-url https://download.pytorch.org/whl/cpu
+      - name: Code blocks print what the chapters say
+        run: python tools/run_snippets.py --check [0-9]*.md

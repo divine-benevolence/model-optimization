@@ -1,0 +1,325 @@
+---
+title: "Outliers, Rotations & W4A4"
+description: "Quantizing activations as well as weights: why LLM activations have outlier channels and massive activations, and the four answers — migrate them (SmoothQuant), group or reorder them (ZeroQuant, RPTQ), learn transforms (OmniQuant, SpinQuant, FlatQuant), rotate them (QuaRot) — then block-scaled FP4 W4A4 on Blackwell and KV-cache quantization."
+techniques: [smooth, zeroq, rptq, omni, quarot, spin, flat, fp4wa, kvq]
+related:
+  - { id: langmod-qtech, why: "FP8, SmoothQuant, rotations and NVFP4 from the LLM-serving side." }
+  - { id: langmod-kv, why: "KV-cache paging, quantization and eviction in depth." }
+  - { id: nvidia, why: "Tensor-core generations and which formats each supports." }
+---
+
+[← Back to Contents](./README.md)
+
+# Outliers, Rotations & W4A4
+
+> **The one-sentence version:** To run the matmul itself in 8 or 4 bits you must quantize activations, and LLM activations hide a few enormous channels; every method in this chapter either moves that magnitude into the weights, spreads it across all channels with an orthogonal rotation, or contains it inside a small block with its own scale.
+
+Weight-only quantization (Chapter 7) saves bytes. Saving *compute* — the dominant cost of prefill, large-batch decode and vision models — requires feeding low-precision operands to low-precision math units: W8A8 (INT8 or FP8) on Ampere and Hopper, W4A4 (NVFP4 or MXFP4) on Blackwell. Weights are well behaved. Activations are not.
+
+## Where the outliers come from
+
+Three phenomena make transformer activations hard to quantize:
+
+- **Outlier feature dimensions.** Above roughly 6.7 B parameters, a handful of hidden dimensions carry values 20–100× larger than the rest, in most layers and for most tokens (Dettmers et al., 2022). They live in the inputs to the QKV projections and the MLP up/gate projections — right after a LayerNorm/RMSNorm.
+- **Massive activations.** A few individual values — at specific dimensions, for specific tokens such as the first token or delimiters — reach 1 000–10 000× the median (Sun et al., 2024). They act as fixed biases for attention (attention sinks) and are essential to the model’s function.
+- **Heavy-tailed down-projection inputs.** The input to the MLP down-projection (after SwiGLU) is the hardest tensor in the model: products of two activations, very heavy tails, token-dependent.
+
+Per-token scales (Chapter 3) fix loud *tokens*; per-channel weight scales fix loud *output* channels. Neither fixes loud *input* channels of the activation, because a GEMM contracts over that dimension — a scale per input channel of $X$ cannot be applied after the integer matmul. That is the problem this chapter solves.
+
+<aside class="side"><span class="sk">why not per-channel X?</span>Y = XW sums over k. A scale per column k of X would have to multiply inside the sum — the integer kernel cannot do it. Scales per row of X (token) and per column of W (output) factor out of the sum; per-input-channel scales do not.</aside>
+
+## SmoothQuant: migrate the difficulty
+
+{% include spec.html id="smooth" %}
+
+SmoothQuant (Xiao et al., 2022) rescales each input channel $j$: divide the activation by $s_j$ and multiply the matching row of the weight by $s_j$. The product is unchanged, $XW = (X\,\operatorname{diag}(s)^{-1})(\operatorname{diag}(s)\,W)$, and the division is folded into the preceding LayerNorm’s weight so it costs nothing at run time. The *migration strength* $\alpha$ splits the difficulty:
+
+$$s_j = \frac{\max_t |X_{tj}|^{\alpha}}{\max_k |W_{jk}|^{1-\alpha}},\qquad \alpha \approx 0.5 \text{ (0.75–0.85 for models with stronger outliers).}$$
+
+<figure class="algo" data-fig="smooth" data-intro="SmoothQuant for one linear layer fed by a LayerNorm. Offline, calibration-only, closed-form.">
+<figcaption><span class="algo-no">Algorithm</span><span class="algo-title">SmoothQuant</span></figcaption>
+<div class="algo-body">
+<div class="algo-code">
+<div class="algo-sig"><b>in</b>calibration activations X (tokens × d), weight W (d × d_out), migration strength α</div>
+<ol class="algo-lines">
+<li data-s="0" data-note="Per-input-channel maxima of the activation (over calibration tokens) and of the weight (over output channels). The activation side has a few huge channels; the weight side is flat.">a_j ← max_t |X[t, j]| ;  w_j ← max_k |W[j, k]|</li>
+<li data-s="1" data-note="The smoothing factor balances the two: α = 0.5 makes both sides’ per-channel maxima equal to √(a_j w_j).">s_j ← a_j^α / w_j^(1−α)</li>
+<li data-s="2" data-note="Mathematically equivalent model: the output XW is unchanged for any positive s.">X ← X · diag(s)⁻¹ ;  W ← diag(s) · W</li>
+<li data-s="2" data-note="Fold the division into the producer of X — the LayerNorm/RMSNorm weight (and bias) — so no extra op runs at inference.">fold diag(s)⁻¹ into the preceding LayerNorm γ (and β)</li>
+<li data-s="2" data-note="Both operands now quantize well with simple schemes: per-tensor or per-token INT8/FP8 activations, per-channel weights.">quantize: W per-channel, X per-tensor (static) or per-token (dynamic)</li>
+</ol>
+<div class="algo-sig"><b>out</b>W8A8 model with the same function as the original</div>
+</div>
+<div class="algo-note"><div class="algo-fig"></div></div>
+</div>
+</figure>
+
+```python
+import numpy as np
+rng = np.random.default_rng(0)
+T, K, N = 512, 1024, 1024
+X = rng.standard_normal((T, K)); out = rng.choice(K, 10, replace=False)
+X[:, out] *= rng.uniform(20, 60, 10)                         # systematic outlier input channels
+W = rng.standard_normal((K, N)) * 0.02
+
+def q8(A, axis):                                              # symmetric INT8 absmax along an axis
+    s = np.abs(A).max(axis=axis, keepdims=True) / 127; return np.round(A / s).clip(-127, 127) * s
+def w8a8(X, W, act="tensor"):
+    Xq = q8(X, None) if act == "tensor" else q8(X, 1)        # static per-tensor or dynamic per-token
+    return Xq @ q8(W, 0)                                     # weights per output channel
+
+Y = X @ W; sq = lambda Yq: 10 * np.log10((Y ** 2).sum() / ((Y - Yq) ** 2).sum())
+print(f"W8A8, per-token activations, no smoothing : {sq(w8a8(X, W, 'token')):5.1f} dB")
+for alpha in (0.0, 0.3, 0.5, 0.7, 0.9):
+    s = np.abs(X).max(0) ** alpha / np.abs(W).max(1) ** (1 - alpha)
+    Xs, Ws = X / s, W * s[:, None]
+    assert np.allclose(Xs @ Ws, Y)
+    print(f"SmoothQuant alpha={alpha:.1f}: per-tensor {sq(w8a8(Xs, Ws, 'tensor')):5.1f} dB | per-token {sq(w8a8(Xs, Ws, 'token')):5.1f} dB")
+```
+
+```text
+W8A8, per-token activations, no smoothing :  26.9 dB
+SmoothQuant alpha=0.0: per-tensor  19.7 dB | per-token  26.4 dB
+SmoothQuant alpha=0.3: per-tensor  30.0 dB | per-token  36.0 dB
+SmoothQuant alpha=0.5: per-tensor  35.2 dB | per-token  39.1 dB
+SmoothQuant alpha=0.7: per-tensor  34.9 dB | per-token  35.9 dB
+SmoothQuant alpha=0.9: per-tensor  29.6 dB | per-token  29.7 dB
+```
+
+The optimum sits in the middle: push too little and the activations still have outliers; push too much and the *weights* do. SmoothQuant made W8A8 INT8 accurate for OPT-175B, BLOOM-176B and GLM-130B (reporting up to 1.56× speed-up and 2× memory reduction over FP16) and remains the standard way to make activations INT8-friendly on CPUs, NPUs and Ampere GPUs. On FP8 hardware it is often unnecessary — E4M3’s floating exponent absorbs channel-scale differences that INT8’s uniform grid cannot.
+
+## ZeroQuant: fine-grained and dynamic
+
+{% include spec.html id="zeroq" %}
+
+ZeroQuant (Yao et al., 2022) established the hardware-friendly recipe that LLM serving still uses: **group-wise** weight quantization, **per-token dynamic** activation quantization computed inside fused kernels, and **layer-by-layer knowledge distillation** (LKD) to recover INT4/INT8 mixtures without the original training data. ZeroQuant-V2 added **low-rank compensation** (LoRC) — a small low-rank matrix fitted to the quantization error, the idea Chapter 15 develops as LQER and SVDQuant — and ZeroQuant-FP showed FP8 activations beat INT8 for LLMs.
+
+## RPTQ: reorder, then group
+
+{% include spec.html id="rptq" %}
+
+If per-input-channel scales are impossible but group scales along the contraction dimension are possible (they are, with a group-wise GEMM), then put channels with similar ranges *in the same group*. RPTQ (Yuan et al., 2023) clusters activation channels by their (min, max) on calibration data with k-means, reorders the channels so that each cluster is contiguous, and gives each cluster its own scale. The permutation is folded into the producer’s output ordering and the consumer’s weight rows, so no gather runs at inference. Atom (2023) combined reordering with mixed precision — keep the outlier cluster in INT8, the rest in INT4.
+
+## OmniQuant: learn the transform and the clip
+
+{% include spec.html id="omni" %}
+
+OmniQuant (Shao et al., 2023) makes two hand-designed choices learnable, block by block, with gradient descent on the block’s output error over 128 calibration samples:
+
+- **Learnable weight clipping (LWC)** — per-channel clip factors $\sigma(\gamma)\max W$ and $\sigma(\beta)\min W$ instead of min/max.
+- **Learnable equivalent transformation (LET)** — per-channel *scale and shift* for activations (SmoothQuant’s $s$, plus a shift that centres asymmetric channels), applied to the linear layers and to the query/key pair inside attention, all folded into neighbouring weights after training.
+
+Because the transforms are folded, the deployed model is an ordinary quantized model. OmniQuant gave strong W4A4, W3A16 and W2A16 results among reconstruction methods and is the template for AIMET’s AdaScale and for many 2024–25 successors.
+
+## Rotations: spread the outliers out
+
+{% include spec.html id="quarot" %}
+
+An outlier is energy concentrated in a few coordinates. An **orthogonal rotation** $Q$ preserves energy ($\|xQ\| = \|x\|$) but, if $Q$ is “incoherent” — a random Hadamard matrix is the canonical choice — spreads each coordinate’s energy evenly over all coordinates. A vector with one entry of 100 and 4095 entries of 1 becomes 4096 entries of magnitude ≈ 1.8: quantizable.
+
+The trick that makes this free is **computational invariance** (SliceGPT, 2024): in a pre-norm transformer with RMSNorm, the residual stream can be rotated by any orthogonal $Q$ if the RMSNorm scale is first folded into the next weights, because $\operatorname{RMSNorm}(xQ) = \operatorname{RMSNorm}(x)\,Q$ when $\|xQ\| = \|x\|$. Every weight reading the residual stream absorbs $Q^\top$ on its input side; every weight writing it absorbs $Q$ on its output side. **QuaRot** (Ashkboos et al., 2024) applies such a rotation to the residual stream, adds **online** Hadamard transforms where a rotation cannot be folded — before the down-projection (its input is not on the residual stream) and on the keys and values for the KV cache — and then quantizes everything, weights with GPTQ, to 4 bits.
+
+<figure class="algo" data-fig="rotate" data-intro="QuaRot in outline. Steps 1–2 change no numbers the model computes — they only change the basis the tensors live in.">
+<figcaption><span class="algo-no">Algorithm</span><span class="algo-title">QuaRot — rotate, then quantize everything to 4 bits</span></figcaption>
+<div class="algo-body">
+<div class="algo-code">
+<div class="algo-sig"><b>in</b>pre-norm transformer with RMSNorm; random Hadamard Q (d × d); calibration data for GPTQ</div>
+<ol class="algo-lines">
+<li data-s="0" data-note="Fold each RMSNorm’s learned scale into the weights that read its output, so the norm becomes a pure x/‖x‖ — which commutes with orthogonal rotations.">fold RMSNorm γ into W_qkv, W_up, W_gate, W_lm_head</li>
+<li data-s="1" data-note="Rotate the residual stream: inputs of every reading matrix get Qᵀ, outputs of every writing matrix get Q, the embedding gets Q. All folded offline — zero runtime cost.">W_in ← Qᵀ W_in ;  W_out ← W_out Q ;  E ← E Q</li>
+<li data-s="2" data-note="The down-projection’s input (after SwiGLU) is not on the residual stream: apply an online Hadamard there (fast Walsh–Hadamard, O(d log d)) and fold its inverse into W_down.">online H before W_down ;  W_down ← Hᵀ W_down</li>
+<li data-s="2" data-note="Keys and values: rotate per head with a Hadamard so the KV cache can be quantized to 4 bits; the query gets the same rotation so QKᵀ is unchanged.">online H on K (and Q), H on V ; fold into W_o</li>
+<li data-s="3" data-note="Now every activation entering a matmul is outlier-free. Quantize weights with GPTQ (Chapter 7), activations per token with RTN, KV cache per head/group.">GPTQ weights to INT4 ; activations & KV → INT4 per token</li>
+</ol>
+<div class="algo-sig"><b>out</b>end-to-end W4A4KV4 model; reported within 0.47 WikiText-2 perplexity of FP16 on Llama-2-70B</div>
+</div>
+<div class="algo-note"><div class="algo-fig"></div></div>
+</div>
+</figure>
+
+```python
+import numpy as np
+from scipy.linalg import hadamard
+rng = np.random.default_rng(1)
+T, d, N = 256, 512, 512
+X = rng.standard_normal((T, d)); X[:, rng.choice(d, 6, replace=False)] *= 40     # residual-stream outliers
+W = rng.standard_normal((d, N)) * 0.03
+Q = hadamard(d) / np.sqrt(d) * rng.choice([-1, 1], d)                              # random Hadamard (orthogonal)
+
+def q4(A, axis):                                            # symmetric INT4, absmax per row (axis=1) or column (axis=0)
+    s = np.abs(A).max(axis=axis, keepdims=True) / 7; return np.round(A / s).clip(-7, 7) * s
+kurt = lambda A: ((A - A.mean()) ** 4).mean() / A.var() ** 2
+Y = X @ W; sq = lambda Yq: 10 * np.log10((Y ** 2).sum() / ((Y - Yq) ** 2).sum())
+
+Xr, Wr = X @ Q, Q.T @ W                                    # rotate activations, counter-rotate weights
+print("invariant:", np.allclose(Xr @ Wr, Y), "| norms kept:", np.allclose(np.linalg.norm(Xr, axis=1), np.linalg.norm(X, axis=1)))
+print(f"activation kurtosis: {kurt(X):7.1f} -> {kurt(Xr):5.2f}   (Gaussian = 3)")
+print(f"W4A4 (per-token A, per-channel W): plain {sq(q4(X, 1) @ q4(W, 0)):5.2f} dB | rotated {sq(q4(Xr, 1) @ q4(Wr, 0)):5.2f} dB")
+```
+
+```text
+invariant: True | norms kept: True
+activation kurtosis:   222.3 ->  2.96   (Gaussian = 3)
+W4A4 (per-token A, per-channel W): plain 11.60 dB | rotated 15.79 dB
+```
+
+{% include spec.html id="spin" %}
+
+Not all rotations are equal: the variance of W4A4 accuracy across *random* Hadamard draws is large. **SpinQuant** (Liu et al., Meta, 2024) learns the rotation matrices instead, optimising them on the Stiefel manifold (Cayley SGD keeps them orthogonal) against the loss of the quantized network on a small calibration set, closing much of the W4A4KV4 gap that random rotations leave. SpinQuant rotations shipped in Meta’s quantized Llama models for on-device inference (ExecuTorch).
+
+{% include spec.html id="flat" %}
+
+The 2024–25 generation generalises further. **DuQuant** combines block-diagonal rotations with a zig-zag channel permutation to redistribute outliers between blocks; **FlatQuant** learns a per-layer *affine* transform decomposed as a Kronecker product of two small matrices (cheap to apply online) that flattens both weight and activation distributions; **OSTQuant** learns orthogonal-plus-scaling transforms with a KL-top loss. FlatQuant reported under 1 % accuracy drop for W4A4 on Llama-3-70B. These are the strongest *integer* W4A4 methods; most production stacks in 2026 nevertheless moved to FP4 instead.
+
+## Block-scaled FP4: contain the outliers
+
+{% include spec.html id="fp4wa" %}
+
+Rotations spread outliers out; block-scaled formats **contain** them. With NVFP4, every 16 consecutive values get their own FP8 scale (Chapter 2), so an outlier only coarsens the grid of the 15 values in its block, not of the whole token. That changes the calculus that drove 2023–24 research:
+
+- **Plain PTQ goes much further.** Weights and activations of every linear layer in NVFP4, with MSE-searched block scales (Chapter 4), loses roughly a point or two on most LLMs — usable as is for many deployments, and the starting point for QAD (Chapter 11) when it is not.
+- **Rotations help less, and can hurt.** On NVFP4 the gain from a Hadamard rotation is much smaller than on INT4. On MXFP4 global rotations were reported to *collapse* accuracy, because spreading energy across a whole vector destroys the locality the power-of-two block scale relies on; rotating within each 32-element block fixes it (Block Rotation, 2025). A 2026 survey calls this “the great inversion”: on block-scaled formats, transforms must be designed *with* the format.
+- **New FP4-specific methods** target the block scales directly — joint optimisation of smoothing and block scales (OSFP4), residual channels that compensate block outliers within standard W4A4 kernels (ARCQuant), remapping FP4’s redundant negative zero to a useful value (RaZeR).
+
+```python
+import numpy as np, ml_dtypes as md
+from scipy.linalg import hadamard
+rng = np.random.default_rng(2)
+FP4 = np.array(sorted({float(v) for v in np.arange(-6, 6.01, 0.25).astype(md.float4_e2m1fn)}))
+to_fp4 = lambda x: FP4[np.abs(x[..., None] - FP4).argmin(-1)]
+E4M3 = lambda s: s.astype(md.float8_e4m3fn).astype(np.float64)
+
+def blockq(A, B, fp8_scale):                               # NVFP4 (B=16, FP8 scale) or MXFP4 (B=32, power of two)
+    Ab = A.reshape(-1, B); m = np.abs(Ab).max(1, keepdims=True) / 6 + 1e-30
+    s = E4M3(m) if fp8_scale else 2.0 ** np.ceil(np.log2(m))
+    s = np.where(s == 0, 1e-30, s); return (to_fp4(np.clip(Ab / s, -6, 6)) * s).reshape(A.shape)
+int4_tok = lambda A: np.round(A / (np.abs(A).max(1, keepdims=True) / 7)).clip(-7, 7) * (np.abs(A).max(1, keepdims=True) / 7)
+
+T, d = 256, 1024
+X = rng.standard_t(df=4, size=(T, d)); X[:, rng.choice(d, 8, replace=False)] *= 30
+H = hadamard(d) / np.sqrt(d) * rng.choice([-1, 1], d)
+H32 = np.kron(np.eye(d // 32), hadamard(32) / np.sqrt(32))  # block-diagonal rotation, one 32x32 block per MX block
+sq = lambda A, Aq: 10 * np.log10((A ** 2).sum() / ((A - Aq) ** 2).sum())
+for name, R in [("no rotation", np.eye(d)), ("full Hadamard", H), ("32-block Hadamard", H32)]:
+    Xr = X @ R; Xr = Xr / (np.abs(Xr).max() / (6 * 448))   # NVFP4's per-tensor FP32 scale (SQNR is scale-free)
+    print(f"{name:18s}: INT4/token {sq(Xr, int4_tok(Xr)):5.2f} dB | NVFP4 {sq(Xr, blockq(Xr, 16, True)):5.2f} dB | MXFP4 {sq(Xr, blockq(Xr, 32, False)):5.2f} dB")
+```
+
+```text
+no rotation       : INT4/token  9.27 dB | NVFP4 22.57 dB | MXFP4 16.72 dB
+full Hadamard     : INT4/token 19.02 dB | NVFP4 20.21 dB | MXFP4 18.96 dB
+32-block Hadamard : INT4/token 13.88 dB | NVFP4 19.50 dB | MXFP4 19.39 dB
+```
+
+The toy reproduces the inversion. A Hadamard rotation is worth almost 10 dB to INT4 with one scale per token — and *costs* NVFP4 more than 2 dB, because the 16-value block scale was already containing the outliers and the rotation leaks their energy into every block. MXFP4, with its coarser power-of-two scale and 32-value blocks, sits in between and gains a little from either rotation here; the accuracy collapse reported for global rotations on real models involves effects (massive activations, interactions across layers) that a single synthetic tensor does not capture, and block-wise rotation is the safe choice.
+
+<div class="lab" data-lab="rotate" id="lab-rotate"><noscript>Interactive lab: a 256-dimensional activation with adjustable outlier channels, before and after a Walsh–Hadamard rotation, with INT4, NVFP4 and MXFP4 quantization SQNR.</noscript></div>
+
+<div class="callout hw"><span class="ct">Hardware</span>
+<p>W4A4 only buys math throughput where 4-bit tensor cores exist: Blackwell (NVFP4 and MXFP4, about 2× FP8 dense throughput on B200) and AMD MI350-class (MXFP4). On Hopper, a W4A4 checkpoint must dequantize to FP8 — use W8A8 FP8 there, or W4A8 (INT4/FP4 weights, FP8 math, as in QServe) when memory is the limit.</p>
+</div>
+
+{% include recipe.html id="llm-blackwell" %}
+
+{% include recipe.html id="llm-hopper" %}
+
+## KV-cache quantization
+
+{% include spec.html id="kvq" %}
+
+At long context and large batch the KV cache, not the weights, fills GPU memory and dominates decode traffic. Quantizing it is the highest-leverage memory optimization in serving:
+
+- **FP8 KV** (per-tensor or per-head scales) is close to free and is enabled by default in many deployments.
+- **Keys and values differ.** Keys have *channel* outliers (some head dimensions are consistently large, partly from RoPE); values do not. **KIVI** (Liu et al., 2024) quantizes keys **per channel** and values **per token** to 2 bits, keeping the most recent tokens in full precision until a group fills; **KVQuant** (Hooper et al., 2024) adds pre-RoPE key quantization, non-uniform levels and dense-and-sparse outliers to reach 10-million-token contexts.
+- **NVFP4 KV** on Blackwell halves FP8’s footprint again — roughly doubling the context or batch that fits — with under 1 % accuracy loss reported by NVIDIA on several benchmarks; current kernels dequantize it to FP8 before the attention math.
+- **Rotations** (QuaRot’s per-head Hadamard, QServe’s SmoothAttention) flatten keys so per-token 4-bit works.
+
+```python
+import numpy as np
+rng = np.random.default_rng(3)
+tokens, d_head = 4096, 128
+K = rng.standard_normal((tokens, d_head)); K[:, [3, 17, 70]] *= 15        # key channels with outliers
+V = rng.standard_normal((tokens, d_head))
+
+def q(A, bits, axis):                                     # asymmetric, scale per row (axis=1) or per column (axis=0)
+    lo, hi = A.min(axis, keepdims=True), A.max(axis, keepdims=True); n = 2 ** bits - 1
+    s = (hi - lo) / n; return np.round((A - lo) / s).clip(0, n) * s + lo
+sq = lambda A, Aq: 10 * np.log10((A ** 2).sum() / ((A - Aq) ** 2).sum())
+for bits in (4, 2):
+    print(f"{bits}-bit keys:   per-token {sq(K, q(K, bits, 1)):5.2f} dB | per-channel {sq(K, q(K, bits, 0)):5.2f} dB"
+          f"   ||  values: per-token {sq(V, q(V, bits, 1)):5.2f} dB | per-channel {sq(V, q(V, bits, 0)):5.2f} dB")
+```
+
+```text
+4-bit keys:   per-token 12.84 dB | per-channel 17.04 dB   ||  values: per-token 20.04 dB | per-channel 16.97 dB
+2-bit keys:   per-token -1.34 dB | per-channel  2.93 dB   ||  values: per-token  6.02 dB | per-channel  2.83 dB
+```
+
+## Choosing a W+A scheme
+
+| Hardware | Default | When memory-bound | When it must be smaller | Avoid |
+|---|---|---|---|---|
+| Hopper / MI300 | FP8 W8A8 (per-token dynamic) + FP8 KV | W4A8 (QServe-style) | INT4/FP4 weights, FP8 activations | W4A4 — no 4-bit math |
+| Blackwell / MI350 | NVFP4 (or MXFP4) W4A4 + FP8 KV, QAD if needed | NVFP4 KV | FP4 weights, mixed FP8 layers via AutoQuantize | global rotations with MXFP4 |
+| Ampere / CPUs / NPUs | SmoothQuant INT8 W8A8 | INT4 weights | — | INT4 activations without transforms |
+| Integer-only edge silicon | rotation (SpinQuant) + INT4/INT8 | — | — | dynamic scales if unsupported |
+
+<div class="callout ponder"><span class="ct">Open question</span>
+<p>Massive activations are not noise — models use them as attention sinks and biases. Every method here works around them. Would a model trained with an explicit, separate sink mechanism (and no massive activations) quantize to 4 bits with plain round-to-nearest?</p>
+</div>
+
+## Key Takeaways
+
+- Activation outliers sit on input channels, which a GEMM contracts over — so per-channel activation scales are impossible.
+- SmoothQuant migrates outlier magnitude into the weights with a per-channel scale folded into the LayerNorm; α ≈ 0.5.
+- ZeroQuant set the standard: per-token dynamic activations, group-wise weights, fused kernels; RPTQ reorders channels into groups.
+- OmniQuant, SpinQuant, DuQuant/FlatQuant/OSTQuant learn clipping and transforms; QuaRot rotates with Hadamards using computational invariance.
+- Block-scaled FP4 contains outliers within 16/32-value blocks; on NVFP4, rotations matter much less, and on MXFP4 only block-wise rotations are safe.
+- KV caches: FP8 is near-free; keys want per-channel (or rotated) quantization, values per-token.
+
+## Check Yourself
+
+<details class="check"><summary>SmoothQuant changes X and W. Why is the model output unchanged, and where does the division by s go?</summary>
+<p>(X diag(s)⁻¹)(diag(s) W) = XW for any positive s. The division is folded into the preceding LayerNorm/RMSNorm weight (and bias), which already multiplies each channel, so nothing extra runs at inference.</p></details>
+<details class="check"><summary>Why does a random Hadamard rotation reduce INT4 activation error but leave FP16 outputs unchanged?</summary>
+<p>It is orthogonal: (XQ)(QᵀW) = XW and ‖XQ‖ = ‖X‖. But it spreads each outlier channel’s energy over all channels, lowering the per-token maximum relative to the RMS (kurtosis → 3), so the absmax INT4 grid wastes far fewer levels.</p></details>
+<details class="check"><summary>Which tensors in QuaRot need an online Hadamard, and why can’t it be folded?</summary>
+<p>The input to the MLP down-projection (it is a product of two activations after SwiGLU, not a linear function of the residual stream) and the keys/values (they must be stored rotated in the KV cache and the rotation must survive RoPE and the softmax path). Rotations on the residual stream itself fold into the weights.</p></details>
+<details class="check"><summary>Why might a global rotation hurt MXFP4 but help INT4 per-token?</summary>
+<p>INT4 per-token has one scale per token: spreading an outlier over all channels lowers that scale and helps everyone. MXFP4 has one power-of-two scale per 32 values: without rotation, an outlier only hurts its own block; a global rotation leaks its energy into every block, raising all block scales, and the coarse power-of-two scale cannot track the result.</p></details>
+<details class="check"><summary>Why does KIVI quantize keys per channel but values per token?</summary>
+<p>Keys have a few channels that are consistently large across tokens (channel outliers), so a per-channel scale fits them; values have no such structure but vary by token, and the attention output is a per-token weighted sum of values, so per-token error control is what matters.</p></details>
+
+## References
+
+| Source | Author / Org, Year | Link | What this chapter takes from it |
+|---|---|---|---|
+| LLM.int8() | Dettmers et al., 2022 | [arXiv:2208.07339](https://arxiv.org/abs/2208.07339) | Outlier features |
+| Massive Activations in Large Language Models | Sun et al., 2024 | [arXiv:2402.17762](https://arxiv.org/abs/2402.17762) | Massive activations as biases |
+| SmoothQuant | Xiao et al., ICML 2023 | [arXiv:2211.10438](https://arxiv.org/abs/2211.10438) | Migration |
+| ZeroQuant | Yao et al., NeurIPS 2022 | [arXiv:2206.01861](https://arxiv.org/abs/2206.01861) | Per-token dynamic, LKD |
+| ZeroQuant-V2 | Yao et al., 2023 | [arXiv:2303.08302](https://arxiv.org/abs/2303.08302) | Low-rank compensation |
+| RPTQ | Yuan et al., 2023 | [arXiv:2304.01089](https://arxiv.org/abs/2304.01089) | Reorder-based grouping |
+| Atom | Zhao et al., MLSys 2024 | [arXiv:2310.19102](https://arxiv.org/abs/2310.19102) | Reordering + mixed precision |
+| OmniQuant | Shao et al., ICLR 2024 | [arXiv:2308.13137](https://arxiv.org/abs/2308.13137) | LWC + LET |
+| SliceGPT | Ashkboos et al., ICLR 2024 | [arXiv:2401.15024](https://arxiv.org/abs/2401.15024) | Computational invariance |
+| QuaRot | Ashkboos et al., NeurIPS 2024 | [arXiv:2404.00456](https://arxiv.org/abs/2404.00456) | Hadamard rotations, W4A4KV4 |
+| SpinQuant | Liu et al., ICLR 2025 | [arXiv:2405.16406](https://arxiv.org/abs/2405.16406) | Learned rotations |
+| DuQuant | Lin et al., NeurIPS 2024 | [arXiv:2406.01721](https://arxiv.org/abs/2406.01721) | Rotation + permutation |
+| FlatQuant | Sun et al., 2024 | [arXiv:2410.09426](https://arxiv.org/abs/2410.09426) | Learned affine transforms |
+| OSTQuant | Hu et al., ICLR 2025 | [arXiv:2501.13987](https://arxiv.org/abs/2501.13987) | Orthogonal + scaling transforms |
+| QServe (W4A8KV4) | Lin et al., MLSys 2025 | [arXiv:2405.04532](https://arxiv.org/abs/2405.04532) | W4A8, SmoothAttention |
+| Block Rotation is All You Need for MXFP4 Quantization | 2025 | [arXiv:2511.04214](https://arxiv.org/abs/2511.04214) | Block-wise rotation for MXFP4 |
+| ARCQuant | 2026 | [arXiv:2601.07475](https://arxiv.org/abs/2601.07475) | Augmented residual channels for NVFP4 |
+| OSFP4 | 2026 | [arXiv:2610.08231](https://arxiv.org/abs/2610.08231) | Joint smoothing + block-scale optimisation |
+| RaZeR | 2025 | [arXiv:2501.04052](https://arxiv.org/abs/2501.04052) | Redundant-zero remapping for NVFP4 |
+| Transforms for LLM Quantization: the Great Inversion | 2026 | [arXiv:2608.25188](https://arxiv.org/abs/2608.25188) | Transforms vs block-scaled formats |
+| KIVI | Liu et al., ICML 2024 | [arXiv:2402.02750](https://arxiv.org/abs/2402.02750) | Per-channel keys, per-token values |
+| KVQuant | Hooper et al., NeurIPS 2024 | [arXiv:2401.18079](https://arxiv.org/abs/2401.18079) | Pre-RoPE keys, non-uniform KV |
+| Optimizing Inference for Long Context and Large Batch Sizes with NVFP4 KV Cache | NVIDIA, 2025 | [developer.nvidia.com](https://developer.nvidia.com/blog/optimizing-inference-for-long-context-and-large-batch-sizes-with-nvfp4-kv-cache/) | NVFP4 KV accuracy and capacity |
+
+---
+
+**Next:** [Chapter 9 — Mixed Precision & Sensitivity](09_mixed_precision.md) — not every layer deserves the same format; how to measure which ones do and spend bits accordingly.
+
+[← Back to Contents](./README.md)

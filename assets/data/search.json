@@ -1,0 +1,34 @@
+---
+layout: null
+permalink: /assets/data/search.json
+---
+{%- comment -%} Search index: every page, every h2/h3, every technique, every lab. {%- endcomment -%}
+{%- assign first = true -%}{%- assign htags = "h2,h3" | split: "," -%}
+[
+{%- for item in site.navigation -%}{%- if item.url != "" -%}
+  {%- if item.url == "/" -%}{%- assign path = "README.md" -%}{%- assign href = "/" -%}{%- else -%}{%- assign path = item.url | remove_first: "/" | append: ".md" -%}{%- assign href = item.url | append: ".html" -%}{%- endif -%}
+  {%- assign pg = site.pages | where: "path", path | first -%}
+  {%- unless first %},{% endunless %}{%- assign first = false %}
+{"kind":"page","t":{{ item.title | jsonify }},"n":{{ item.n | jsonify }},"u":{{ href | jsonify }},"s":{{ pg.description | default: "" | truncate: 120 | jsonify }}}
+  {%- if pg and item.url != "/" -%}
+    {%- assign html = pg.content | markdownify -%}
+    {%- for tag in htags -%}
+      {%- assign open = '<' | append: tag | append: ' id="' -%}{%- assign close = '</' | append: tag | append: '>' -%}
+      {%- assign chunks = html | split: open -%}
+      {%- for chunk in chunks offset: 1 -%}
+        {%- assign hid = chunk | split: '"' | first -%}
+        {%- assign htext = chunk | split: close | first | remove_first: hid | remove_first: '">' | strip_html | replace: "&amp;", "&" | replace: "&lt;", "<" | replace: "&gt;", ">" | replace: "&quot;", '"' | replace: "&#39;", "'" | strip -%}
+        {%- unless htext contains "Check Yourself" or htext contains "References" or htext contains "Key Takeaways" -%}
+,{"kind":"sec","t":{{ htext | jsonify }},"n":{{ item.n | jsonify }},"u":{{ href | append: "#" | append: hid | jsonify }},"s":{{ item.title | jsonify }}}
+        {%- endunless -%}
+      {%- endfor -%}
+    {%- endfor -%}
+  {%- endif -%}
+{%- endif -%}{%- endfor -%}
+{%- for t in site.data.techniques -%}
+,{"kind":"tech","t":{{ t.name | jsonify }},"n":{{ t.sym | jsonify }},"u":{{ "/" | append: t.ch | append: ".html#t-" | append: t.id | jsonify }},"s":{{ t.what | truncate: 110 | jsonify }},"k":{{ t.id | append: " " | append: t.fam | append: " " | append: t.data | append: " " | append: t.models | join: " " | append: " " | append: t.targets | join: " " | append: " " | append: t.tools | join: " " | jsonify }}}
+{%- endfor -%}
+{%- for lab in site.data.labs -%}
+,{"kind":"lab","t":{{ lab.title | jsonify }},"n":"lab","u":{{ "/" | append: lab.ch | append: ".html#lab-" | append: lab.name | jsonify }},"s":{{ lab.desc | jsonify }},"k":{{ lab.name | append: " lab interactive" | jsonify }}}
+{%- endfor %}
+]

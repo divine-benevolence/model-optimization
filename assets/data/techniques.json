@@ -1,0 +1,26 @@
+---
+layout: null
+permalink: /assets/data/techniques.json
+---
+{%- assign stages = "design,structural,recovery,graph prep,transform,sparsify,quantize,train-aware,compile,runtime" | split: "," -%}
+{
+  "name": {{ site.title | jsonify }},
+  "edition": {{ site.edition | jsonify }},
+  "site": {{ site.url | append: site.baseurl | jsonify }},
+  "about": "Catalogue of 99 model-optimization techniques with requirements, cost, accuracy risk, hardware fit, stacking relations and pipeline stage. Every record links to the chapter section that explains it with pseudocode and runnable code.",
+  "scales": {
+    "data": {"none": "no data", "calib": "a calibration set (typically 128–1024 samples)", "finetune": "fine-tuning data and GPUs", "train": "a training run"},
+    "cost": ["seconds–minutes", "minutes–hours on one GPU", "GPU-days", "pre-training scale"],
+    "risk": ["negligible", "low", "moderate", "high"],
+    "maturity": {"1": "research", "2": "emerging", "3": "production"},
+    "stage": {{ stages | jsonify }}
+  },
+  "families": {{ site.data.families | jsonify }},
+  "techniques": [
+{%- for t in site.data.techniques %}
+    {"n": {{ t.n }}, "id": {{ t.id | jsonify }}, "symbol": {{ t.sym | jsonify }}, "name": {{ t.name | jsonify }}, "family": {{ t.fam | jsonify }}, "year": {{ t.year }}, "what": {{ t.what | jsonify }}, "needs": {{ t.data | jsonify }}, "cost": {{ t.cost }}, "risk": {{ t.risk }}, "maturity": {{ t.mat }}, "gain": {{ t.gain | jsonify }}, "pays_off_on": {{ t.hw | jsonify }}, "models": {{ t.models | jsonify }}, "targets": {{ t.targets | jsonify }}, "goals": {{ t.goals | jsonify }}, "stage": {{ t.stage }}, "stage_name": {{ stages[t.stage] | jsonify }}, "stacks_with": {{ t.with | jsonify }}, "clashes_with": {{ t.avoid | jsonify }}, "tools": {{ t.tools | jsonify }}, "source": {{ t.ref | jsonify }}, "source_url": {{ t.url | jsonify }}, "chapter_url": {{ site.url | append: site.baseurl | append: "/" | append: t.ch | append: ".html#t-" | append: t.id | jsonify }}}{% unless forloop.last %},{% endunless %}
+{%- endfor %}
+  ],
+  "substrate": {{ site.data.substrate | jsonify }},
+  "recipes": {{ site.data.recipes | jsonify }}
+}

@@ -1,0 +1,29 @@
+{%- comment -%} The Table of 99 Techniques. Columns = families. Tiles link to the spec card; mo-atlas.js adds the detail drawer. {%- endcomment -%}
+<div class="ptable-wrap">
+<div class="ptable" id="ptable" role="list" aria-label="The Table of 99 Techniques">
+{%- for f in site.data.families -%}
+{%- assign items = site.data.techniques | where: "fam", f.id %}
+<div class="pt-col{% if f.id == 'qat' or f.id == 'sp' or f.id == 'lr' or f.id == 'graph' %} gapl{% endif %}" role="presentation">
+<div class="pt-fam {{ f.b }}">{{ f.name }}</div>
+{%- for t in items %}
+<a class="el {{ f.b }}" role="listitem" id="{{ t.id }}" href="{{ t.ch | append: '.html#t-' | append: t.id | relative_url }}" data-id="{{ t.id }}" data-ch="{{ t.ch }}" title="{{ t.name }} — {{ t.what | escape }}"><span class="el-n">{{ t.n }}</span><span class="el-y">{{ t.year | slice: 2, 2 }}</span><span class="el-s">{{ t.sym }}</span><span class="el-t">{{ t.name }}</span></a>
+{%- endfor %}
+</div>
+{%- endfor %}
+</div>
+</div>
+<div class="pt-legend"><span class="b1">Quantize</span><span class="b2">Train-aware</span><span class="b3">Sparsify &amp; prune</span><span class="b4">Restructure</span><span class="b5">Compile &amp; map to hardware</span></div>
+<div class="pt-sub">
+<div class="pt-sub-h">The substrate · number formats</div>
+<div class="pt-row">
+{%- for t in site.data.substrate.formats %}
+<a class="el" href="{{ t.ch | append: '.html#' | append: t.a | relative_url }}" data-ch="{{ t.ch }}" title="{{ t.name }} — {{ t.what | escape }}"><span class="el-n">{{ t.bits }}</span><span class="el-s">{{ t.sym }}</span><span class="el-t">{{ t.name }}</span></a>
+{%- endfor %}
+</div>
+<div class="pt-sub-h">The substrate · quantization schemes</div>
+<div class="pt-row">
+{%- for t in site.data.substrate.schemes %}
+<a class="el" href="{{ t.ch | append: '.html#' | append: t.a | relative_url }}" data-ch="{{ t.ch }}" title="{{ t.name }} — {{ t.what | escape }}"><span class="el-s">{{ t.sym }}</span><span class="el-t">{{ t.name }}</span></a>
+{%- endfor %}
+</div>
+</div>
