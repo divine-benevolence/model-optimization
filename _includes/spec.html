@@ -1,0 +1,25 @@
+{%- comment -%} Technique spec card. Usage: {% include spec.html id="gptq" %}  — anchor is #t-<id>. {%- endcomment -%}
+{%- assign t = site.data.techniques | where: "id", include.id | first -%}
+{%- if t -%}
+{%- assign fam = site.data.families | where: "id", t.fam | first -%}
+{%- assign stages = "design,structural,recovery,graph prep,transform,sparsify,quantize,train-aware,compile,runtime" | split: "," -%}
+{%- assign cost_t = "seconds–minutes,minutes–hours on one GPU,GPU-days,pre-training scale" | split: "," -%}
+{%- assign risk_t = "negligible,low,moderate,high" | split: "," -%}
+<div class="spec" id="t-{{ t.id }}" data-tech="{{ t.id }}">
+<div class="spec-head"><span class="spec-tile {{ fam.b }}"><span>{{ t.n }}</span><b>{{ t.sym }}</b></span><span class="spec-name"><b>{{ t.name }}</b><span>{{ fam.name }} · {{ t.year }}</span></span><span class="spec-mat m{{ t.mat }}">{% if t.mat == 3 %}production{% elsif t.mat == 2 %}emerging{% else %}research{% endif %}</span></div>
+<p class="spec-what">{{ t.what }}</p>
+<dl class="spec-grid">
+<div><dt>needs</dt><dd>{% case t.data %}{% when "none" %}No data{% when "calib" %}Calibration set{% when "finetune" %}Fine-tuning data &amp; GPUs{% else %}A training run{% endcase %}</dd></div>
+<div><dt>cost</dt><dd><span class="lvl" aria-hidden="true">{% for i in (0..3) %}<i{% if i <= t.cost %} class="on"{% endif %}></i>{% endfor %}</span>{{ cost_t[t.cost] }}</dd></div>
+<div><dt>buys</dt><dd>{{ t.gain }}</dd></div>
+<div><dt>risk</dt><dd><span class="lvl risk" aria-hidden="true">{% for i in (0..3) %}<i{% if i <= t.risk %} class="on"{% endif %}></i>{% endfor %}</span>{{ risk_t[t.risk] }} accuracy risk</dd></div>
+<div class="full"><dt>pays off on</dt><dd>{{ t.hw }}</dd></div>
+<div class="full"><dt>stacks with</dt><dd>{% for w in t.with %}{% assign o = site.data.techniques | where: "id", w | first %}{% if o %}<a class="chip" href="{{ o.ch | append: '.html#t-' | append: o.id | relative_url }}">{{ o.name }}</a>{% endif %}{% endfor %}</dd></div>
+{%- if t.avoid.size > 0 %}
+<div class="full"><dt>clashes with</dt><dd>{% for w in t.avoid %}{% assign o = site.data.techniques | where: "id", w | first %}{% if o %}<a class="chip" href="{{ o.ch | append: '.html#t-' | append: o.id | relative_url }}">{{ o.name }}</a>{% endif %}{% endfor %}</dd></div>
+{%- endif %}
+<div class="full"><dt>tools</dt><dd>{{ t.tools | join: " · " }}</dd></div>
+</dl>
+<div class="spec-foot"><span>Source: <a href="{{ t.url }}" rel="noopener">{{ t.ref }}</a></span><span>Pipeline stage {{ t.stage }} · {{ stages[t.stage] }}</span><a href="{{ '/atlas.html#' | append: t.id | relative_url }}">Find it in the Table →</a></div>
+</div>
+{%- endif -%}

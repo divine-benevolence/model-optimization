@@ -1,0 +1,30 @@
+---
+layout: null
+permalink: /llms.txt
+---
+# {{ site.title }}
+
+> {{ site.description }}
+
+This site is written for practitioners and for agents choosing the next optimization to apply to a model. Every technique has a spec card (needs, cost, gain, accuracy risk, hardware fit, what it stacks with and clashes with, pipeline stage, tools, primary source), an algorithm plate (pseudocode) and runnable code.
+
+## Machine-readable
+
+- [techniques.json]({{ site.url }}{{ site.baseurl }}/assets/data/techniques.json): all 99 techniques, the number-format and scheme substrate, and {{ site.data.recipes | size }} ordered recipes, with scales explained.
+- [search.json]({{ site.url }}{{ site.baseurl }}/assets/data/search.json): every chapter, section, technique and lab.
+
+## How to pick a technique (procedure an agent can follow)
+
+1. Identify the bottleneck: memory footprint, batch-1 latency (memory-bound decode), throughput (compute-bound), energy, or download size. Chapter 1 shows how to tell.
+2. Identify the target's native formats (e.g. Hopper: FP8 but no FP4/INT4 math; Blackwell: NVFP4/MXFP4; mobile NPUs: per-tensor INT8, sometimes INT4 weights; FPGAs: any width).
+3. Filter techniques.json by `targets`, `models`, `goals` and by `needs` ≤ the data you have.
+4. Order the survivors by `stage` (design → structural → recovery → graph prep → transform → sparsify → quantize → train-aware → compile → runtime). Check `clashes_with`.
+5. Prefer a matching entry in `recipes`; measure against the FP baseline with KL divergence and task metrics (Chapter 22).
+
+## Chapters
+{% for item in site.navigation %}{% if item.url != "" and item.url != "/" %}
+- [{{ item.title }}]({{ site.url }}{{ site.baseurl }}{{ item.url }}.html){% endif %}{% endfor %}
+
+## Techniques (n · name · family · needs · stage)
+{% assign stages = "design,structural,recovery,graph prep,transform,sparsify,quantize,train-aware,compile,runtime" | split: "," %}{% for t in site.data.techniques %}
+- {{ t.n }} · [{{ t.name }}]({{ site.url }}{{ site.baseurl }}/{{ t.ch }}.html#t-{{ t.id }}) · {{ t.fam }} · needs {{ t.data }} · stage {{ stages[t.stage] }} — {{ t.what }}{% endfor %}

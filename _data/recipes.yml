@@ -1,0 +1,167 @@
+# Canonical stacks: ordered pipelines that experienced teams ship in 2026.
+# `match` drives the Technique Finder: a recipe is proposed when every listed key matches.
+# Keys: model (llm moe vlm cnn vit diff speech), target (hopper blackwell gpu cpu mobile mcu fpga asic),
+#       goal (mem lat thr energy size train), data (none calib finetune train — the most the user can afford).
+
+- id: llm-blackwell
+  title: "LLM serving on Blackwell — NVFP4 end to end"
+  when: "dense or MoE LLM · B200/B300/RTX 50 · throughput or cost per token"
+  match: { model: [llm, moe, vlm], target: [blackwell] }
+  steps:
+    - { t: fp4wa, b: "NVFP4 W4A4 PTQ", d: "Weights and activations of every linear layer; keep attention BMMs, router and lm_head in FP8/BF16." }
+    - { t: mse, b: "MSE block-scale search", d: "Search FP8 block scales per 16 rather than taking amax; biggest free win for NVFP4." }
+    - { t: autoq, b: "AutoQuantize fallback", d: "If a few layers fail, search an effective-bits budget (≈4.5–5) that keeps them in FP8." }
+    - { t: qad, b: "QAD if the gap is > 1 %", d: "A few billion tokens of KL-to-BF16 training; robust to partial-domain data." }
+    - { t: kvq, b: "FP8 or NVFP4 KV cache", d: "FP8 KV is near-free; NVFP4 KV doubles context again — validate long-context tasks." }
+    - { t: specdec, b: "EAGLE-3 drafter", d: "Train against the quantized target so acceptance does not drop." }
+  expect: "≈3.5× smaller weights than BF16 and roughly 2× FP8 math throughput; ≤1 % average task drop after QAD on most models."
+  watch: "Reasoning and long-context benchmarks move first; measure KL-to-BF16, not only perplexity."
+
+- id: llm-hopper
+  title: "LLM serving on Hopper — FP8 first"
+  when: "LLM · H100/H200/MI300 · throughput"
+  match: { model: [llm, moe, vlm], target: [hopper] }
+  steps:
+    - { t: fp8, b: "FP8 E4M3 W8A8", d: "Per-channel weight scales, per-token (dynamic) or per-tensor (static) activation scales. Almost always lossless." }
+    - { t: kvq, b: "FP8 KV cache", d: "Halves KV memory → larger batch." }
+    - { t: gptq, b: "Or W4A16 / W4A8 for memory", d: "If the model does not fit, INT4 weights (GPTQ/AWQ) with FP8 activations (QServe-style W4A8)." }
+    - { t: specdec, b: "Speculative decoding", d: "EAGLE-3 or the model’s own MTP heads for latency." }
+  expect: "~1.5–2× throughput over BF16 with FP8; INT4 weights add memory headroom, not math speed (Hopper has no INT4/FP4 tensor cores)."
+  watch: "Do not ship W4A4 on Hopper expecting speed — there is no 4-bit matrix unit to run it on."
+
+- id: llm-local
+  title: "LLM on a single consumer GPU — batch-1 latency"
+  when: "LLM · RTX/workstation GPU · memory and latency"
+  match: { model: [llm, vlm], target: [gpu], goal: [mem, lat] }
+  steps:
+    - { t: awq, b: "AWQ or GPTQ INT4 g128", d: "W4A16 with Marlin/Machete kernels; decode is memory-bound so 4-bit weights ≈ 3× tokens/s." }
+    - { t: autoround, b: "AutoRound for 3-bit", d: "When 4-bit does not fit, AutoRound or EXL3 at 3–3.5 bpw." }
+    - { t: kvq, b: "INT8/FP8 KV", d: "Long prompts are KV-bound on 24 GB cards." }
+    - { t: specdec, b: "Draft model or EAGLE-3", d: "Batch-1 is exactly where speculation pays most." }
+  expect: "A 70 B model in ~40 GB at 4.5 effective bits; 2–3.5× decode speed over FP16 at batch 1."
+
+- id: llm-cpu
+  title: "LLM on CPU, laptop or Apple silicon"
+  when: "LLM · CPU / Metal · memory and size"
+  match: { model: [llm, moe, vlm], target: [cpu] }
+  steps:
+    - { t: gguf, b: "GGUF Q4_K_M (or Q5_K_M)", d: "Two-level k-quants; mixed per tensor." }
+    - { t: gguf, b: "Importance matrix for ≤ 3-bit", d: "Calibrate an imatrix on in-domain text before using IQ3/IQ2 types." }
+    - { t: kvq, b: "Q8_0 KV cache", d: "Cuts KV memory for long chats." }
+    - { t: specdec, b: "Small draft model", d: "Same tokenizer, ~10× smaller." }
+  expect: "Interactive speed for 7–30 B models on a laptop; MoE models shine because only active experts are read."
+
+- id: llm-extreme
+  title: "Extreme compression — 2 to 3 bits per weight"
+  when: "LLM · memory-starved · can spend GPU-days"
+  match: { model: [llm], goal: [size, mem], data: [finetune, train] }
+  steps:
+    - { t: quip, b: "QTIP / QuIP# incoherence + trellis", d: "Hadamard-rotate then vector-quantize; or AQLM codebooks." }
+    - { t: aqlm, b: "PV-tuning or end-to-end KD", d: "Fine-tune codes and scales against the FP teacher." }
+    - { t: exl, b: "Or EXL3 at fractional bpw", d: "If you need a deployable GPU format today." }
+    - { t: paretoq, b: "Or QAT to ternary/2-bit", d: "If you can afford tens of billions of tokens, QAT beats PTQ below 3 bits." }
+  expect: "2–2.5 bpw with a noticeable but usable quality drop; PTQ methods degrade sharply below ~2.5 bpw."
+  watch: "Decode kernels for VQ are lookup-bound — check tokens/s, not just GB."
+
+- id: llm-smaller
+  title: "Make a smaller dense model from a big one"
+  when: "LLM · need a different size class · have a training budget"
+  match: { model: [llm, vlm], data: [train] }
+  steps:
+    - { t: llmstruct, b: "Width-prune (Minitron)", d: "Activation-based importance for heads, MLP neurons and embedding channels; width beats depth after retraining." }
+    - { t: kdlogit, b: "Logit KD from the original", d: "Forward KL on teacher logits; <3 % of the original tokens." }
+    - { t: seqkd, b: "On-policy KD for reasoning", d: "Student samples, teacher scores — fixes exposure bias." }
+    - { t: fp4wa, b: "Then quantize", d: "FP8/NVFP4/INT4 as for any model." }
+  expect: "A 2× smaller model that beats training the same size from scratch, at a few % of the compute."
+
+- id: moe-memory
+  title: "MoE model that does not fit"
+  when: "MoE LLM · memory · calibration data"
+  match: { model: [moe] }
+  steps:
+    - { t: expertprune, b: "REAP expert pruning", d: "Drop the 25–50 % least-used experts by router-weighted activation norm." }
+    - { t: gptq, b: "Experts to INT4 / NVFP4", d: "Experts dominate parameters; attention and shared experts stay in FP8." }
+    - { t: kvq, b: "FP8 KV", d: "" }
+    - { t: specdec, b: "MTP / EAGLE-3", d: "MoE decode is memory-bound on expert weights; speculation amortises them." }
+  expect: "≈2× fewer expert parameters before quantization, ~8× overall vs BF16."
+  watch: "Calibrate the pruning on the domains you will serve — pruned experts are gone for every domain."
+
+- id: cnn-npu
+  title: "CNN on a mobile or automotive NPU (INT8)"
+  when: "CNN · per-tensor INT8 NPU/DSP · latency/energy"
+  match: { model: [cnn], target: [mobile, asic] }
+  steps:
+    - { t: bnfold, b: "Fold BatchNorm", d: "Before anything else; the NPU never sees BN." }
+    - { t: cle, b: "Cross-layer equalization", d: "Fixes depthwise-conv channel range spread for per-tensor scales." }
+    - { t: bc, b: "Bias correction", d: "Removes the mean shift CLE + rounding leave behind." }
+    - { t: adaround, b: "AdaRound / Sequential MSE", d: "Learned rounding for INT8 (and INT4 weights if supported)." }
+    - { t: pct, b: "Percentile/MSE activation ranges", d: "Static per-tensor activations, calibrated on ~500 images." }
+    - { t: qat, b: "QAT only if drop > 1 %", d: "Start from the PTQ encodings; a few epochs." }
+  expect: "Within ~0.5–1 % of FP32 top-1 at INT8 on MobileNet/EfficientNet-class models."
+
+- id: cnn-mcu
+  title: "Tiny model on a microcontroller"
+  when: "CNN · Cortex-M / MCU · ~256 KB RAM"
+  match: { model: [cnn], target: [mcu] }
+  steps:
+    - { t: nas, b: "HW-aware NAS or MobileNet-style design", d: "Search under peak-SRAM, not just MACs." }
+    - { t: chanprune, b: "Channel pruning + KD", d: "Shrink the dense tensors." }
+    - { t: qat, b: "Full-integer INT8 QAT", d: "Per-channel weights, per-tensor activations, integer-only requantization." }
+    - { t: memplan, b: "Arena memory planning", d: "Peak RAM is set by the two largest live tensors; patch-based inference if needed." }
+  expect: "Keyword spotting or person detection in < 256 KB SRAM, < 1 MB flash."
+
+- id: vit-edge
+  title: "Vision transformer at the edge"
+  when: "ViT · mobile/edge · latency"
+  match: { model: [vit] }
+  steps:
+    - { t: tome, b: "Token merging", d: "Training-free 1.5–2× throughput." }
+    - { t: smooth, b: "Smooth / rotate activations", d: "Post-LayerNorm and post-GELU activations have channel outliers." }
+    - { t: pct, b: "INT8 PTQ, per-channel weights", d: "Keep softmax and LayerNorm in FP16 unless the NPU has integer versions." }
+    - { t: qat, b: "QAT with KD for INT4/INT6", d: "Distil from the FP model during QAT." }
+  expect: "INT8 within ~0.5 % top-1; ToMe adds ~2× on high-resolution inputs."
+
+- id: diffusion
+  title: "Diffusion transformer (image/video) on GPU"
+  when: "Diffusion · GPU · latency/memory"
+  match: { model: [diff] }
+  steps:
+    - { t: lrquant, b: "SVDQuant W4A4", d: "Low-rank 16-bit branch absorbs outliers; residual in INT4/NVFP4." }
+    - { t: smooth, b: "Smoothing into the branch", d: "Migrate activation outliers to weights, then to the low-rank branch." }
+    - { t: kdlogit, b: "Step distillation", d: "Fewer denoising steps (consistency/adversarial distillation) multiplies with quantization." }
+    - { t: fusion, b: "Fused low-rank + 4-bit kernel", d: "Otherwise the extra branch eats the speed-up." }
+  expect: "~3.5× less memory and ~3× faster per step for FLUX-class models (reported), visually close to BF16."
+
+- id: fpga-dataflow
+  title: "Custom precision on an FPGA or dataflow fabric"
+  when: "CNN/small transformer · FPGA · latency/throughput"
+  match: { target: [fpga] }
+  steps:
+    - { t: repvgg, b: "Plain, branch-free architecture", d: "Single-path 3×3 stacks map cleanly to streaming engines." }
+    - { t: qat, b: "QAT to 2–4 bits per layer", d: "Brevitas; arbitrary widths per layer are free on LUTs." }
+    - { t: hawq, b: "Hessian-guided bit allocation", d: "Spend bits where the loss is sensitive, under a LUT budget." }
+    - { t: dataflow, b: "Streamline + fold", d: "Absorb scales into thresholds; set PE × SIMD per layer so every stage has the same initiation interval." }
+  expect: "Microsecond-latency, fully on-chip inference; throughput = clock ÷ slowest stage."
+
+- id: finetune-one-gpu
+  title: "Fine-tune a big model on one GPU, then serve it small"
+  when: "LLM · one GPU · fine-tuning"
+  match: { goal: [train] }
+  steps:
+    - { t: qlora, b: "QLoRA on an NF4 base", d: "Paged AdamW, double-quantized scales; rank 16–64 on all linear layers." }
+    - { t: loftq, b: "LoftQ/PiSSA init for ≤ 3-bit bases", d: "Start A·B at the quantization residual." }
+    - { t: lora, b: "Merge into the BF16 base", d: "Merge into the original weights, not into NF4." }
+    - { t: gptq, b: "Re-quantize for serving", d: "GPTQ/AWQ/FP8 on the merged model, calibrated on your fine-tuning domain." }
+  expect: "Full-quality adapters for 70 B models on a 48–80 GB GPU."
+  watch: "Merging a LoRA into already-quantized weights re-quantizes the sum — quality drops; re-quantize from BF16."
+
+- id: no-data
+  title: "No data at all"
+  when: "any model · zero calibration data"
+  match: { data: [none] }
+  steps:
+    - { t: hqq, b: "HQQ for LLM weights", d: "Calibration-free INT4 in minutes." }
+    - { t: dfq, b: "DFQ for CNNs", d: "CLE + bias correction from BN statistics." }
+    - { t: kvq, b: "FP8 KV and FP8 weights", d: "Near-lossless without data." }
+    - { t: dfkd, b: "Data-free KD if training is allowed", d: "Synthetic or self-generated data to recover the rest." }
+  expect: "INT8/FP8 is essentially safe; 4-bit without data costs more accuracy than with 128 calibration samples."

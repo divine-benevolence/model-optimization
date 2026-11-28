@@ -1,0 +1,90 @@
+title: "Model Optimization — The Field Atlas"
+short_title: "Model Optimization"
+description: "99 techniques for making neural networks smaller, faster and cheaper — number formats, calibration, PTQ, QAT, distillation, sparsity, pruning, low-rank, compact architectures, compilers and hardware — each explained, drawn as pseudocode, coded, and placed in a stack. Edition of November 2026."
+baseurl: "/model-optimization"
+url: "https://karam-nus.github.io"
+updated: "November 2026"
+edition: "November 2026"
+
+markdown: kramdown
+highlighter: rouge
+
+kramdown:
+  input: GFM
+  hard_wrap: false
+  syntax_highlighter: rouge
+  syntax_highlighter_opts:
+    css_class: "highlight"
+    span:
+      line_numbers: false
+    block:
+      line_numbers: false
+
+plugins:
+  - jekyll-relative-links
+  - jekyll-readme-index
+
+readme_index:
+  enabled: true
+  with_frontmatter: true
+
+relative_links:
+  enabled: true
+  collections: false
+
+include:
+  - README.md
+
+exclude:
+  - tools/
+  - Gemfile
+  - Gemfile.lock
+  - vendor/
+  - .github/
+  - PROMPT.md
+  - node_modules/
+
+# Navigation. Entries with url "" are part headers. `n` is the chapter number (shown as a
+# hex address and an 8-bit field); `k` is the short label used in the navigator.
+navigation:
+  - { title: "Home", url: "/", n: "00" }
+  - { title: "I · Foundations", url: "" }
+  - { title: "The Optimization Landscape", url: "/01_landscape", n: "01" }
+  - { title: "Number Formats", url: "/02_number_formats", n: "02" }
+  - { title: "Quantization Fundamentals", url: "/03_quantization_fundamentals", n: "03" }
+  - { title: "Calibration & Range Estimation", url: "/04_calibration", n: "04" }
+  - { title: "Arbitrary Bit-Width Quantization", url: "/05_arbitrary_bitwidth", n: "05" }
+  - { title: "II · Post-Training Quantization", url: "" }
+  - { title: "Classic PTQ: Equalize, Correct, Round", url: "/06_classic_ptq", n: "06" }
+  - { title: "LLM Weight-Only PTQ", url: "/07_llm_weight_only", n: "07" }
+  - { title: "Outliers, Rotations & W4A4", url: "/08_outliers_and_w4a4", n: "08" }
+  - { title: "Mixed Precision & Sensitivity", url: "/09_mixed_precision", n: "09" }
+  - { title: "III · Training-Aware Compression", url: "" }
+  - { title: "Quantization-Aware Training", url: "/10_qat", n: "10" }
+  - { title: "Knowledge Distillation & QAD", url: "/11_distillation", n: "11" }
+  - { title: "LoRA, QLoRA & Variants", url: "/12_lora_peft", n: "12" }
+  - { title: "IV · Sparsity & Pruning", url: "" }
+  - { title: "Sparsity Patterns", url: "/13_sparsity", n: "13" }
+  - { title: "Pruning", url: "/14_pruning", n: "14" }
+  - { title: "V · Architecture", url: "" }
+  - { title: "Low-Rank, Clustering & Palettization", url: "/15_low_rank_and_sharing", n: "15" }
+  - { title: "Reparameterization, Compact Blocks & NAS", url: "/16_compact_architectures", n: "16" }
+  - { title: "Dynamic Inference", url: "/17_dynamic_inference", n: "17" }
+  - { title: "VI · Compilers & Hardware", url: "" }
+  - { title: "Graph Optimization & Compilers", url: "/18_graph_optimization", n: "18" }
+  - { title: "Dataflow vs NPU Processing", url: "/19_dataflow_vs_npu", n: "19" }
+  - { title: "VII · Practice", url: "" }
+  - { title: "Stacking Techniques", url: "/20_stacking", n: "20" }
+  - { title: "Toolkits & Workflows", url: "/21_toolkits", n: "21" }
+  - { title: "Evaluating & Debugging", url: "/22_evaluation_debugging", n: "22" }
+  - { title: "Instruments", url: "" }
+  - { title: "The Table of 99 Techniques", url: "/atlas", n: "T" }
+  - { title: "Technique Finder", url: "/finder", n: "F" }
+  - { title: "The Bench (labs)", url: "/labs", n: "L" }
+  - { title: "Glossary", url: "/glossary", n: "G" }
+
+defaults:
+  - scope:
+      path: ""
+    values:
+      layout: "default"

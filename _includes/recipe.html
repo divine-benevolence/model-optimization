@@ -1,0 +1,13 @@
+{%- comment -%} An ordered stack from _data/recipes.yml. Usage: {% include recipe.html id="llm-blackwell" %} {%- endcomment -%}
+{%- assign rc = site.data.recipes | where: "id", include.id | first -%}
+{%- if rc %}
+<div class="recipe-wrap" id="r-{{ rc.id }}">
+<div class="recipe-head"><b>{{ rc.title }}</b><span>{{ rc.when }}</span></div>
+<ol class="recipe">
+{%- for s in rc.steps -%}{%- assign o = site.data.techniques | where: "id", s.t | first %}
+<li>{% if o %}<b><a href="{{ o.ch | append: '.html#t-' | append: o.id | relative_url }}">{{ s.b | default: o.name }}</a></b>{% else %}<b>{{ s.b }}</b>{% endif %}{{ s.d }}</li>
+{%- endfor %}
+</ol>
+<p class="recipe-note"><strong>Expect:</strong> {{ rc.expect }}{% if rc.watch %} <strong>Watch:</strong> {{ rc.watch }}{% endif %}</p>
+</div>
+{%- endif %}

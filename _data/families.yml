@@ -1,0 +1,17 @@
+# Families = columns of the Table of Techniques. `b` is the block colour (b1 quantize · b2 train · b3 sparsify · b4 restructure · b5 compile).
+- { id: cal,   name: "Calibration",          b: b1, ch: 04_calibration }
+- { id: ptq,   name: "Classic PTQ",          b: b1, ch: 06_classic_ptq }
+- { id: llm,   name: "LLM weight-only",      b: b1, ch: 07_llm_weight_only }
+- { id: wa,    name: "Outliers & W4A4",      b: b1, ch: 08_outliers_and_w4a4 }
+- { id: mp,    name: "Mixed precision",      b: b1, ch: 09_mixed_precision }
+- { id: bw,    name: "Arbitrary bit-width",  b: b1, ch: 05_arbitrary_bitwidth }
+- { id: qat,   name: "QAT & low-bit training", b: b2, ch: 10_qat }
+- { id: kd,    name: "Distillation",         b: b2, ch: 11_distillation }
+- { id: peft,  name: "LoRA & PEFT",          b: b2, ch: 12_lora_peft }
+- { id: sp,    name: "Sparsity",             b: b3, ch: 13_sparsity }
+- { id: pr,    name: "Pruning",              b: b3, ch: 14_pruning }
+- { id: lr,    name: "Low-rank & sharing",   b: b4, ch: 15_low_rank_and_sharing }
+- { id: arch,  name: "Compact architecture", b: b4, ch: 16_compact_architectures }
+- { id: dyn,   name: "Dynamic inference",    b: b4, ch: 17_dynamic_inference }
+- { id: graph, name: "Graph & compiler",     b: b5, ch: 18_graph_optimization }
+- { id: hw,    name: "Hardware mapping",     b: b5, ch: 19_dataflow_vs_npu }

@@ -1,0 +1,2403 @@
+# The 99 techniques. One record per technique; this file drives the spec cards in chapters,
+# the Table of Techniques, the Technique Finder, the search index and /assets/data/techniques.json.
+#
+#  data:   none | calib | finetune | train      (what you must have)
+#  cost:   0 seconds–minutes · 1 minutes–hours on one GPU · 2 GPU-days · 3 pre-training scale
+#  risk:   0 negligible · 1 low · 2 moderate · 3 high (accuracy risk when used as intended)
+#  mat:    1 research · 2 emerging · 3 production
+#  models: llm moe vlm cnn vit diff speech any
+#  targets: hopper blackwell gpu cpu mobile mcu fpga asic any
+#  goals:  mem lat thr energy size train
+#  stage:  0 design · 1 structural · 2 recovery · 3 graph prep · 4 transform · 5 sparsify · 6 quantize · 7 train-aware · 8 compile · 9 runtime
+
+# ---------------------------------------------------------------- calibration
+- id: minmax
+  n: 1
+  sym: Mm
+  name: "Min–max & EMA min–max"
+  fam: cal
+  ch: 04_calibration
+  year: 2018
+  ref: "Jacob et al., CVPR 2018"
+  url: "https://arxiv.org/abs/1712.05877"
+  what: "Set the quantization range to the observed minimum and maximum (or an exponential moving average of them across batches). Exact for weights; fragile for activations with rare outliers."
+  data: calib
+  cost: 0
+  risk: 2
+  gain: "The baseline every other calibrator is measured against"
+  hw: "Everywhere; default observer in most toolkits"
+  models: [any]
+  targets: [any]
+  goals: [mem, lat, energy]
+  stage: 6
+  with: [pct, mse, cle]
+  avoid: []
+  tools: ["PyTorch AO", "ONNX Runtime", "TensorRT", "AIMET"]
+  mat: 3
+
+- id: pct
+  n: 2
+  sym: Pc
+  name: "Percentile clipping"
+  fam: cal
+  ch: 04_calibration
+  year: 2020
+  ref: "Wu et al., NVIDIA 2020"
+  url: "https://arxiv.org/abs/2004.09602"
+  what: "Clip activations at a high percentile (99.9–99.999 %) of the calibration histogram, trading a little clipping error on the tail for much finer resolution on the bulk."
+  data: calib
+  cost: 0
+  risk: 1
+  gain: "Typically recovers most INT8 activation loss of min–max on CNNs and ViTs"
+  hw: "Everywhere"
+  models: [cnn, vit, speech, diff]
+  targets: [any]
+  goals: [lat, energy]
+  stage: 6
+  with: [minmax, cle, bc]
+  avoid: []
+  tools: ["TensorRT", "ModelOpt", "NNCF", "AIMET"]
+  mat: 3
+
+- id: kl
+  n: 3
+  sym: Kl
+  name: "KL-divergence (entropy) calibration"
+  fam: cal
+  ch: 04_calibration
+  year: 2017
+  ref: "Migacz, NVIDIA GTC 2017"
+  url: "https://on-demand.gputechconf.com/gtc/2017/presentation/s7310-8-bit-inference-with-tensorrt.pdf"
+  what: "Choose the clipping threshold that minimises the KL divergence between the activation histogram and its quantized-then-expanded version — TensorRT’s classic INT8 entropy calibrator."
+  data: calib
+  cost: 0
+  risk: 1
+  gain: "Robust INT8 activation ranges for ReLU-style networks"
+  hw: "TensorRT, ONNX Runtime, OpenVINO"
+  models: [cnn, vit, speech]
+  targets: [gpu, hopper, blackwell, cpu, mobile]
+  goals: [lat, energy]
+  stage: 6
+  with: [cle, bc, bnfold]
+  avoid: []
+  tools: ["TensorRT", "ONNX Runtime", "ModelOpt"]
+  mat: 3
+
+- id: mse
+  n: 4
+  sym: Ms
+  name: "MSE grid search"
+  fam: cal
+  ch: 04_calibration
+  year: 2019
+  ref: "Choukroun et al., 2019 (OMSE)"
+  url: "https://arxiv.org/abs/1902.06822"
+  what: "Search a grid of clipping ratios (or scales) per tensor, channel or block and keep the one with the lowest quantization MSE; the workhorse for 4-bit weights and NVFP4/MXFP4 block scales."
+  data: none
+  cost: 0
+  risk: 1
+  gain: "0.5–2 dB SQNR over min–max at 4 bits; essential for FP4 block scales"
+  hw: "Everywhere (calibration-time only)"
+  models: [any]
+  targets: [any]
+  goals: [mem, lat]
+  stage: 6
+  with: [gptq, awq, fp4wa, adaround]
+  avoid: []
+  tools: ["ModelOpt", "AIMET", "llm-compressor", "Brevitas"]
+  mat: 3
+
+- id: aciq
+  n: 5
+  sym: Ac
+  name: "ACIQ analytical clipping"
+  fam: cal
+  ch: 04_calibration
+  year: 2019
+  ref: "Banner, Nahshan & Soudry, NeurIPS 2019"
+  url: "https://arxiv.org/abs/1810.05723"
+  what: "Fit a Gaussian or Laplace prior to each tensor and compute the clipping value that minimises expected clipping + rounding error in closed form — no histogram, no search."
+  data: calib
+  cost: 0
+  risk: 1
+  gain: "Near-optimal 4-bit activation clipping from two statistics"
+  hw: "Everywhere"
+  models: [cnn, vit]
+  targets: [any]
+  goals: [lat, energy]
+  stage: 6
+  with: [bc, cle]
+  avoid: []
+  tools: ["reference code", "easy to hand-roll"]
+  mat: 2
+
+- id: oclip
+  n: 6
+  sym: Oc
+  name: "Outlier-aware clipping & decomposition"
+  fam: cal
+  ch: 04_calibration
+  year: 2022
+  ref: "Dettmers et al., LLM.int8(), 2022"
+  url: "https://arxiv.org/abs/2208.07339"
+  what: "Clip the bulk tightly and route the few outlier channels (or values) through a higher-precision path — LLM.int8() keeps feature dimensions above a 6.0 threshold in FP16."
+  data: calib
+  cost: 0
+  risk: 1
+  gain: "Lossless INT8 for transformers past 6.7 B parameters"
+  hw: "GPU (bitsandbytes); mixed paths cost latency"
+  models: [llm, vlm, vit]
+  targets: [gpu, hopper]
+  goals: [mem]
+  stage: 6
+  with: [spqr, smooth]
+  avoid: [quarot]
+  tools: ["bitsandbytes"]
+  mat: 3
+
+- id: ocs
+  n: 7
+  sym: Os
+  name: "Outlier channel splitting"
+  fam: cal
+  ch: 04_calibration
+  year: 2019
+  ref: "Zhao et al., ICML 2019"
+  url: "https://arxiv.org/abs/1901.09504"
+  what: "Duplicate the channels that hold outliers and halve them (and their consumers), so the layer computes the same function with a smaller range — a few % more MACs for a much tighter grid."
+  data: none
+  cost: 0
+  risk: 1
+  gain: "Tighter ranges without retraining; works with any calibrator"
+  hw: "Any accelerator (pure graph rewrite)"
+  models: [cnn, vit, llm]
+  targets: [mobile, mcu, fpga, asic]
+  goals: [lat, energy]
+  stage: 4
+  with: [cle, mse]
+  avoid: []
+  tools: ["hand-written graph pass"]
+  mat: 2
+
+# ------------------------------------------------------------------ classic PTQ
+- id: cle
+  n: 8
+  sym: Ce
+  name: "Cross-layer equalization"
+  fam: ptq
+  ch: 06_classic_ptq
+  year: 2019
+  ref: "Nagel et al., ICCV 2019 (DFQ)"
+  url: "https://arxiv.org/abs/1906.04721"
+  what: "Exploit ReLU’s positive homogeneity to rescale channel i of one layer by 1/sᵢ and the next layer’s input channel by sᵢ, equalizing per-channel ranges so per-tensor INT8 works."
+  data: none
+  cost: 0
+  risk: 0
+  gain: "MobileNetV2 per-tensor INT8: from near-random to within ~1 % of FP32 (reported)"
+  hw: "Any per-tensor INT8 target (DSPs, NPUs, MCUs)"
+  models: [cnn]
+  targets: [mobile, mcu, fpga, asic, cpu]
+  goals: [lat, energy]
+  stage: 4
+  with: [bnfold, bc, adaround, minmax]
+  avoid: []
+  tools: ["AIMET", "NNCF", "Brevitas"]
+  mat: 3
+
+- id: bc
+  n: 9
+  sym: Bc
+  name: "Bias correction"
+  fam: ptq
+  ch: 06_classic_ptq
+  year: 2019
+  ref: "Nagel et al., 2019; Banner et al., 2019"
+  url: "https://arxiv.org/abs/1906.04721"
+  what: "Quantization error shifts each output channel’s mean: E[ΔW·x] ≠ 0. Measure (or analytically compute from BN statistics) the shift and subtract it from the bias."
+  data: none
+  cost: 0
+  risk: 0
+  gain: "Removes systematic drift; large wins on depthwise convs"
+  hw: "Any"
+  models: [cnn, vit]
+  targets: [any]
+  goals: [lat, energy]
+  stage: 6
+  with: [cle, adaround, bnfold]
+  avoid: []
+  tools: ["AIMET", "NNCF"]
+  mat: 3
+
+- id: bnre
+  n: 10
+  sym: Br
+  name: "BatchNorm re-estimation"
+  fam: ptq
+  ch: 06_classic_ptq
+  year: 2021
+  ref: "Nagel et al., White Paper on NN Quantization, 2021"
+  url: "https://arxiv.org/abs/2106.08295"
+  what: "After QAT or pruning, recompute BatchNorm running mean/variance under the quantized (or pruned) network before folding — the stored FP statistics no longer describe the activations."
+  data: calib
+  cost: 0
+  risk: 0
+  gain: "Often +0.5–2 % top-1 after QAT/pruning for free"
+  hw: "Any"
+  models: [cnn]
+  targets: [any]
+  goals: [lat, energy]
+  stage: 7
+  with: [qat, chanprune, bnfold]
+  avoid: []
+  tools: ["AIMET", "PyTorch (a few forward passes in train mode)"]
+  mat: 3
+
+- id: dfq
+  n: 11
+  sym: Df
+  name: "Data-free quantization (DFQ, ZeroQ)"
+  fam: ptq
+  ch: 06_classic_ptq
+  year: 2020
+  ref: "Nagel et al., 2019; Cai et al., CVPR 2020 (ZeroQ)"
+  url: "https://arxiv.org/abs/2001.00281"
+  what: "Quantize with no real data: equalize and bias-correct from BN statistics (DFQ), or synthesize calibration images whose batch statistics match the stored BN statistics (ZeroQ)."
+  data: none
+  cost: 1
+  risk: 2
+  gain: "Usable INT8 (and often INT6) when no data can leave the customer"
+  hw: "Any"
+  models: [cnn]
+  targets: [any]
+  goals: [lat, energy]
+  stage: 6
+  with: [cle, bc, dfkd]
+  avoid: []
+  tools: ["AIMET", "reference code"]
+  mat: 2
+
+- id: adaround
+  n: 12
+  sym: Ar
+  name: "AdaRound"
+  fam: ptq
+  ch: 06_classic_ptq
+  year: 2020
+  ref: "Nagel et al., ICML 2020"
+  url: "https://arxiv.org/abs/2004.10568"
+  what: "Round-to-nearest is not optimal. Learn, per weight, whether to round up or down by minimising the layer’s output reconstruction error with a relaxed, annealed rounding variable."
+  data: calib
+  cost: 1
+  risk: 1
+  gain: "4-bit CNN weights within ~1 % of FP32 (ResNet-class, reported)"
+  hw: "Any (calibration-time)"
+  models: [cnn, vit, speech]
+  targets: [any]
+  goals: [mem, lat, energy]
+  stage: 6
+  with: [cle, bc, seqmse, brecq]
+  avoid: [qat]
+  tools: ["AIMET", "Brevitas", "MQBench"]
+  mat: 3
+
+- id: brecq
+  n: 13
+  sym: Bq
+  name: "BRECQ"
+  fam: ptq
+  ch: 06_classic_ptq
+  year: 2021
+  ref: "Li et al., ICLR 2021"
+  url: "https://arxiv.org/abs/2102.05426"
+  what: "Reconstruct block by block (a residual block, a transformer layer) rather than layer by layer, using a Fisher-weighted output loss — captures cross-layer dependencies AdaRound misses."
+  data: calib
+  cost: 1
+  risk: 1
+  gain: "First PTQ to reach usable 2-bit weights on ResNets (reported)"
+  hw: "Any (calibration-time)"
+  models: [cnn, vit]
+  targets: [any]
+  goals: [mem, lat]
+  stage: 6
+  with: [adaround, qdrop, hawq]
+  avoid: []
+  tools: ["MQBench", "reference code"]
+  mat: 2
+
+- id: qdrop
+  n: 14
+  sym: Qd
+  name: "QDrop"
+  fam: ptq
+  ch: 06_classic_ptq
+  year: 2022
+  ref: "Wei et al., ICLR 2022"
+  url: "https://arxiv.org/abs/2203.05740"
+  what: "During block reconstruction, randomly drop activation quantization element-wise so the learned rounding is robust to the perturbation the downstream activations will add."
+  data: calib
+  cost: 1
+  risk: 1
+  gain: "Stabilises W2A4/W4A4 reconstruction"
+  hw: "Any (calibration-time)"
+  models: [cnn, vit]
+  targets: [any]
+  goals: [mem, lat]
+  stage: 6
+  with: [brecq, adaround]
+  avoid: []
+  tools: ["MQBench"]
+  mat: 2
+
+- id: seqmse
+  n: 15
+  sym: Sq
+  name: "Sequential MSE"
+  fam: ptq
+  ch: 06_classic_ptq
+  year: 2024
+  ref: "Qualcomm AIMET"
+  url: "https://quic.github.io/aimet-pages/AimetDocs/featureguide/seq_mse.html"
+  what: "Walk the network in order; for each layer, grid-search its per-channel weight encodings to minimise the error of its output given the already-quantized upstream — cheap, no gradients."
+  data: calib
+  cost: 1
+  risk: 1
+  gain: "AdaRound-class accuracy for W4/W8 at a fraction of the cost"
+  hw: "Snapdragon/Hexagon NPU targets and any other"
+  models: [llm, cnn, vit]
+  targets: [mobile, any]
+  goals: [mem, lat]
+  stage: 6
+  with: [cle, adaround, adascale]
+  avoid: []
+  tools: ["AIMET"]
+  mat: 3
+
+- id: adascale
+  n: 16
+  sym: As
+  name: "AdaScale"
+  fam: ptq
+  ch: 06_classic_ptq
+  year: 2025
+  ref: "Qualcomm AIMET (experimental)"
+  url: "https://quic.github.io/aimet-pages/AimetDocs/featureguide/adascale.html"
+  what: "Learn per-block weight scale (and clipping) parameters by gradient descent against the FP block output, recovering INT4 weight loss without fine-tuning the weights themselves."
+  data: calib
+  cost: 1
+  risk: 1
+  gain: "INT4 weight recovery for on-device LLMs"
+  hw: "Hexagon NPU and others"
+  models: [llm, vlm]
+  targets: [mobile]
+  goals: [mem]
+  stage: 6
+  with: [seqmse, omni]
+  avoid: []
+  tools: ["AIMET"]
+  mat: 2
+
+# ------------------------------------------------------------- LLM weight-only
+- id: gptq
+  n: 17
+  sym: Gq
+  name: "GPTQ"
+  fam: llm
+  ch: 07_llm_weight_only
+  year: 2022
+  ref: "Frantar et al., ICLR 2023"
+  url: "https://arxiv.org/abs/2210.17323"
+  what: "Quantize a layer one column at a time and push each column’s rounding error onto the not-yet-quantized columns using the Cholesky factor of the inverse Hessian 2XXᵀ."
+  data: calib
+  cost: 1
+  risk: 1
+  gain: "≈4× smaller weights at INT4 g128 with ~1 % average task loss on 7–70 B models"
+  hw: "GPUs with W4A16 kernels (Marlin, Machete, ExLlama); CPUs via llama.cpp-style formats"
+  models: [llm, moe, vlm]
+  targets: [gpu, hopper, blackwell, cpu]
+  goals: [mem, lat]
+  stage: 6
+  with: [awq, mse, kvq, qad, specdec]
+  avoid: []
+  tools: ["GPTQModel", "llm-compressor", "ModelOpt", "AutoRound"]
+  mat: 3
+
+- id: awq
+  n: 18
+  sym: Aw
+  name: "AWQ"
+  fam: llm
+  ch: 07_llm_weight_only
+  year: 2023
+  ref: "Lin et al., MLSys 2024"
+  url: "https://arxiv.org/abs/2306.00978"
+  what: "Protect the ~1 % of weight channels that see large activations by scaling them up before quantization (and the activations down), with the scale searched to minimise output error."
+  data: calib
+  cost: 1
+  risk: 1
+  gain: "INT4 g128 at GPTQ-level quality, less over-fitting to calibration data"
+  hw: "GPUs (W4A16), edge GPUs, CPUs"
+  models: [llm, moe, vlm]
+  targets: [gpu, hopper, blackwell, cpu, mobile]
+  goals: [mem, lat]
+  stage: 6
+  with: [gptq, kvq, specdec]
+  avoid: []
+  tools: ["llm-compressor", "AutoAWQ (archived)", "ModelOpt", "TensorRT-LLM"]
+  mat: 3
+
+- id: hqq
+  n: 19
+  sym: Hq
+  name: "HQQ"
+  fam: llm
+  ch: 07_llm_weight_only
+  year: 2023
+  ref: "Badri & Shaji, 2023"
+  url: "https://mobiusml.github.io/hqq_blog/"
+  what: "Data-free: solve for the zero-point (and scale) that minimises a sparsity-promoting ℓp<1 reconstruction loss with half-quadratic splitting — seconds per layer, no calibration set."
+  data: none
+  cost: 0
+  risk: 2
+  gain: "Calibration-free INT4/INT3 in minutes for 70 B models"
+  hw: "GPU (torch kernels, Marlin export)"
+  models: [llm, vlm, moe]
+  targets: [gpu, hopper]
+  goals: [mem]
+  stage: 6
+  with: [lora, qlora]
+  avoid: []
+  tools: ["hqq", "transformers"]
+  mat: 2
+
+- id: spqr
+  n: 20
+  sym: Sp
+  name: "SpQR & SqueezeLLM (dense + sparse)"
+  fam: llm
+  ch: 07_llm_weight_only
+  year: 2023
+  ref: "Dettmers et al., 2023; Kim et al., 2023"
+  url: "https://arxiv.org/abs/2306.03078"
+  what: "Keep the most sensitive ~0.5–1 % of weights in FP16 as a sparse matrix and quantize the rest aggressively (SqueezeLLM also uses sensitivity-weighted k-means codebooks)."
+  data: calib
+  cost: 1
+  risk: 1
+  gain: "Near-lossless 3–4 bit weights"
+  hw: "GPU with custom sparse+dense kernels"
+  models: [llm]
+  targets: [gpu]
+  goals: [mem]
+  stage: 6
+  with: [gptq, oclip]
+  avoid: []
+  tools: ["reference code"]
+  mat: 1
+
+- id: quip
+  n: 21
+  sym: Qp
+  name: "QuIP# & QTIP"
+  fam: llm
+  ch: 07_llm_weight_only
+  year: 2024
+  ref: "Tseng et al., 2024 (QuIP#, QTIP)"
+  url: "https://arxiv.org/abs/2406.11235"
+  what: "Make weights incoherent with random Hadamard transforms, then quantize with a vector codebook — the E8 lattice (QuIP#) or a bit-shift trellis with ~256-dimensional codes (QTIP)."
+  data: calib
+  cost: 2
+  risk: 2
+  gain: "State-of-the-art 2–3 bit weights"
+  hw: "GPU (custom decode kernels); basis of EXL3"
+  models: [llm]
+  targets: [gpu]
+  goals: [mem, size]
+  stage: 6
+  with: [exl, aqlm]
+  avoid: []
+  tools: ["quip-sharp", "qtip", "ExLlamaV3"]
+  mat: 2
+
+- id: aqlm
+  n: 22
+  sym: Aq
+  name: "AQLM & PV-tuning"
+  fam: llm
+  ch: 07_llm_weight_only
+  year: 2024
+  ref: "Egiazarian et al., ICML 2024; Malinovskii et al., 2024"
+  url: "https://arxiv.org/abs/2401.06118"
+  what: "Additive vector quantization: each group of 8 weights is the sum of M codewords from learned codebooks; PV-tuning then fine-tunes codes and codebooks jointly end to end."
+  data: finetune
+  cost: 2
+  risk: 2
+  gain: "Pareto-optimal at ~2 bits per weight"
+  hw: "GPU/CPU with codebook kernels (decode is lookup-bound)"
+  models: [llm]
+  targets: [gpu, cpu]
+  goals: [mem, size]
+  stage: 6
+  with: [quip, kdlogit]
+  avoid: []
+  tools: ["aqlm", "transformers"]
+  mat: 2
+
+- id: gguf
+  n: 23
+  sym: Gg
+  name: "GGUF k-quants & imatrix"
+  fam: llm
+  ch: 07_llm_weight_only
+  year: 2023
+  ref: "llama.cpp (k-quants PR #1684; importance matrix)"
+  url: "https://github.com/ggml-org/llama.cpp/pull/1684"
+  what: "Two-level block quantization (256-weight super-blocks of 16/32-weight blocks with quantized scales), mixed per tensor (Q4_K_M, Q5_K_S …), with an activation-weighted importance matrix for low-bit types."
+  data: calib
+  cost: 0
+  risk: 1
+  gain: "The de-facto format for CPU, Apple silicon and local GPU inference"
+  hw: "CPU (AVX2/AVX-512/NEON), Metal, CUDA, Vulkan"
+  models: [llm, moe, vlm]
+  targets: [cpu, gpu]
+  goals: [mem, size, lat]
+  stage: 6
+  with: [specdec, kvq]
+  avoid: []
+  tools: ["llama.cpp", "Ollama", "LM Studio"]
+  mat: 3
+
+- id: autoround
+  n: 24
+  sym: Au
+  name: "AutoRound"
+  fam: llm
+  ch: 07_llm_weight_only
+  year: 2023
+  ref: "Cheng et al. (Intel), 2023"
+  url: "https://arxiv.org/abs/2309.05516"
+  what: "Learn the rounding offset and min/max clipping of each weight block with signed gradient descent over a few hundred steps of block-wise reconstruction — AdaRound for LLMs."
+  data: calib
+  cost: 1
+  risk: 1
+  gain: "Often beats GPTQ at INT4/INT3/INT2; exports to GPTQ/AWQ/GGUF layouts"
+  hw: "Any (exports standard formats)"
+  models: [llm, vlm, moe]
+  targets: [gpu, cpu, hopper, blackwell]
+  goals: [mem]
+  stage: 6
+  with: [gptq, mse]
+  avoid: []
+  tools: ["auto-round", "llm-compressor"]
+  mat: 3
+
+- id: exl
+  n: 25
+  sym: Ex
+  name: "EXL2 / EXL3 variable bit-rate"
+  fam: llm
+  ch: 07_llm_weight_only
+  year: 2023
+  ref: "turboderp, ExLlamaV2 (2023) / V3 (2025)"
+  url: "https://github.com/turboderp-org/exllamav3"
+  what: "Hit any target average bits-per-weight (e.g. 3.25 bpw) by mixing bit-widths across and within layers by measured error; EXL3 replaces GPTQ-style rounding with QTIP trellis codes."
+  data: calib
+  cost: 1
+  risk: 1
+  gain: "Fit the largest model your VRAM allows, at fractional bpw"
+  hw: "NVIDIA consumer/workstation GPUs"
+  models: [llm]
+  targets: [gpu]
+  goals: [mem]
+  stage: 6
+  with: [quip, arb]
+  avoid: []
+  tools: ["ExLlamaV2", "ExLlamaV3", "TabbyAPI"]
+  mat: 2
+
+# --------------------------------------------------- activations, outliers, KV
+- id: smooth
+  n: 26
+  sym: Sm
+  name: "SmoothQuant"
+  fam: wa
+  ch: 08_outliers_and_w4a4
+  year: 2022
+  ref: "Xiao et al., ICML 2023"
+  url: "https://arxiv.org/abs/2211.10438"
+  what: "Migrate activation outliers into the weights with a per-channel scale sⱼ = max|Xⱼ|^α / max|Wⱼ|^(1−α), folded into the preceding LayerNorm, so both sides quantize to INT8."
+  data: calib
+  cost: 0
+  risk: 1
+  gain: "W8A8 INT8 for LLMs: ~1.5× faster, ~2× less memory than FP16 (reported)"
+  hw: "INT8 tensor cores (Ampere+), CPUs with VNNI/AMX, NPUs"
+  models: [llm, vlm, vit]
+  targets: [gpu, hopper, cpu, mobile]
+  goals: [thr, lat, mem]
+  stage: 4
+  with: [gptq, kvq, zeroq]
+  avoid: [quarot]
+  tools: ["llm-compressor", "ModelOpt", "Neural Compressor", "TensorRT-LLM"]
+  mat: 3
+
+- id: zeroq
+  n: 27
+  sym: Zq
+  name: "ZeroQuant"
+  fam: wa
+  ch: 08_outliers_and_w4a4
+  year: 2022
+  ref: "Yao et al., NeurIPS 2022"
+  url: "https://arxiv.org/abs/2206.01861"
+  what: "Fine-grained, hardware-friendly W8A8: group-wise weights, per-token dynamic activations, fused kernels, plus layer-by-layer knowledge distillation for INT4/INT8 mixes (V2 adds low-rank compensation)."
+  data: calib
+  cost: 1
+  risk: 1
+  gain: "Per-token dynamic activation scaling became the standard for LLM INT8"
+  hw: "INT8 GPU kernels"
+  models: [llm]
+  targets: [gpu, hopper]
+  goals: [thr, mem]
+  stage: 6
+  with: [smooth, kdlogit, lrquant]
+  avoid: []
+  tools: ["DeepSpeed (historic)", "pattern in all LLM stacks"]
+  mat: 2
+
+- id: rptq
+  n: 28
+  sym: Rp
+  name: "RPTQ (reorder-based PTQ)"
+  fam: wa
+  ch: 08_outliers_and_w4a4
+  year: 2023
+  ref: "Yuan et al., 2023"
+  url: "https://arxiv.org/abs/2304.01089"
+  what: "Cluster activation channels by their ranges, reorder channels so each cluster is contiguous, and give each cluster its own scale — group-wise activation quantization without runtime gather."
+  data: calib
+  cost: 1
+  risk: 2
+  gain: "First usable W4A3/W4A4KV on OPT-class models (reported)"
+  hw: "Custom kernels (reordering is folded into weights)"
+  models: [llm]
+  targets: [gpu, asic]
+  goals: [mem, thr]
+  stage: 4
+  with: [gptq, kvq]
+  avoid: []
+  tools: ["reference code"]
+  mat: 1
+
+- id: omni
+  n: 29
+  sym: Om
+  name: "OmniQuant"
+  fam: wa
+  ch: 08_outliers_and_w4a4
+  year: 2023
+  ref: "Shao et al., ICLR 2024"
+  url: "https://arxiv.org/abs/2308.13137"
+  what: "Learn two things per transformer block by gradient descent: weight clipping (LWC) and an equivalent channel-wise scale-and-shift transform (LET) that SmoothQuant fixed by formula."
+  data: calib
+  cost: 1
+  risk: 1
+  gain: "Strong W4A4 / W3A16 / W2A16 among block-reconstruction methods"
+  hw: "Any (transforms fold into weights and norms)"
+  models: [llm, vlm]
+  targets: [gpu, mobile, asic]
+  goals: [mem, thr]
+  stage: 4
+  with: [gptq, kvq]
+  avoid: []
+  tools: ["OmniQuant repo", "MLC-LLM"]
+  mat: 2
+
+- id: quarot
+  n: 30
+  sym: Qr
+  name: "QuaRot (Hadamard rotations)"
+  fam: wa
+  ch: 08_outliers_and_w4a4
+  year: 2024
+  ref: "Ashkboos et al., NeurIPS 2024"
+  url: "https://arxiv.org/abs/2404.00456"
+  what: "Multiply the residual stream by a random orthogonal Hadamard matrix (folded into weights) and add online Hadamards before down-proj and in attention, spreading outliers across all channels."
+  data: calib
+  cost: 0
+  risk: 1
+  gain: "End-to-end W4A4KV4 INT4 with GPTQ weights, ~0.5 ppl over FP16 on 70 B (reported)"
+  hw: "INT4/FP4 tensor cores; online Hadamard needs a fast kernel"
+  models: [llm, vlm]
+  targets: [gpu, blackwell, asic]
+  goals: [thr, mem]
+  stage: 4
+  with: [gptq, kvq, spin]
+  avoid: [smooth, oclip]
+  tools: ["QuaRot repo", "llm-compressor (transforms)", "ModelOpt"]
+  mat: 2
+
+- id: spin
+  n: 31
+  sym: Sn
+  name: "SpinQuant (learned rotations)"
+  fam: wa
+  ch: 08_outliers_and_w4a4
+  year: 2024
+  ref: "Liu et al. (Meta), ICLR 2025"
+  url: "https://arxiv.org/abs/2405.16406"
+  what: "Rotations are not equal: learn the orthogonal rotation matrices on the Stiefel manifold (Cayley SGD) against the quantized network’s loss instead of drawing them at random."
+  data: calib
+  cost: 1
+  risk: 1
+  gain: "Closes much of the W4A4KV4 gap left by random rotations"
+  hw: "As QuaRot"
+  models: [llm]
+  targets: [gpu, mobile, blackwell]
+  goals: [thr, mem]
+  stage: 4
+  with: [quarot, gptq, kvq]
+  avoid: [smooth]
+  tools: ["SpinQuant repo", "ExecuTorch Llama recipes"]
+  mat: 2
+
+- id: flat
+  n: 32
+  sym: Fl
+  name: "DuQuant / FlatQuant / OSTQuant"
+  fam: wa
+  ch: 08_outliers_and_w4a4
+  year: 2025
+  ref: "Lin et al., 2024; Sun et al., 2024; Hu et al., ICLR 2025"
+  url: "https://arxiv.org/abs/2410.09426"
+  what: "Generalise rotation to learned per-layer affine or orthogonal-plus-scaling transforms (Kronecker-factored in FlatQuant) that flatten both weight and activation distributions before quantization."
+  data: calib
+  cost: 1
+  risk: 1
+  gain: "Best published INT W4A4 accuracy in 2025 among transform methods"
+  hw: "INT4 kernels + fused transform"
+  models: [llm]
+  targets: [gpu, asic]
+  goals: [thr, mem]
+  stage: 4
+  with: [gptq, kvq]
+  avoid: [quarot]
+  tools: ["reference code"]
+  mat: 1
+
+- id: fp4wa
+  n: 33
+  sym: F4
+  name: "Block-scaled FP4 W4A4 (NVFP4 / MXFP4)"
+  fam: wa
+  ch: 08_outliers_and_w4a4
+  year: 2025
+  ref: "OCP MX spec 2023; NVIDIA Blackwell 2025"
+  url: "https://arxiv.org/abs/2310.10537"
+  what: "Quantize weights and activations to E2M1 with a scale per small block (FP8 per 16 for NVFP4, E8M0 per 32 for MXFP4); the fine block scale absorbs most outliers that INT4 needed rotations for."
+  data: calib
+  cost: 0
+  risk: 2
+  gain: "~2× FP8 math throughput and ~3.5× less weight memory than BF16 on Blackwell"
+  hw: "NVIDIA Blackwell (B200/B300, RTX 50), AMD MI350-class (MXFP4)"
+  models: [llm, moe, vlm, diff]
+  targets: [blackwell]
+  goals: [thr, mem, energy]
+  stage: 6
+  with: [mse, qad, kvq, specdec]
+  avoid: [smooth]
+  tools: ["ModelOpt", "TensorRT-LLM", "vLLM", "SGLang", "llm-compressor"]
+  mat: 3
+
+- id: kvq
+  n: 34
+  sym: Kv
+  name: "KV-cache quantization"
+  fam: wa
+  ch: 08_outliers_and_w4a4
+  year: 2024
+  ref: "Liu et al., KIVI 2024; Hooper et al., KVQuant 2024"
+  url: "https://arxiv.org/abs/2402.02750"
+  what: "Store keys and values in FP8, INT4/INT2 or NVFP4: keys per-channel (they carry channel outliers), values per-token; keep a small recent window in high precision."
+  data: none
+  cost: 0
+  risk: 1
+  gain: "2–4× more context or batch per GPU; FP8 KV is near-free"
+  hw: "All LLM servers (FP8 on Hopper+, NVFP4 KV on Blackwell)"
+  models: [llm, moe, vlm]
+  targets: [gpu, hopper, blackwell, cpu]
+  goals: [mem, thr]
+  stage: 9
+  with: [gptq, awq, fp4wa, kvevict, quarot]
+  avoid: []
+  tools: ["vLLM", "SGLang", "TensorRT-LLM", "llama.cpp"]
+  mat: 3
+
+# ------------------------------------------------------------- mixed precision
+- id: hawq
+  n: 35
+  sym: Hw
+  name: "HAWQ v1–v3"
+  fam: mp
+  ch: 09_mixed_precision
+  year: 2019
+  ref: "Dong et al., ICCV 2019; NeurIPS 2020; ICML 2021"
+  url: "https://arxiv.org/abs/1911.03852"
+  what: "Rank layers by Hessian sensitivity (top eigenvalue in v1, trace in v2) and allocate bits under a size/latency budget — v3 solves it as an integer linear program with integer-only inference."
+  data: calib
+  cost: 1
+  risk: 1
+  gain: "Mixed 4/8-bit models that beat uniform 8-bit on size at equal accuracy"
+  hw: "Targets with mixed INT4/INT8 support"
+  models: [cnn, vit, llm]
+  targets: [gpu, mobile, fpga, asic]
+  goals: [mem, lat]
+  stage: 6
+  with: [qat, brecq, autoq]
+  avoid: []
+  tools: ["HAWQ repo", "PyHessian"]
+  mat: 2
+
+- id: autoq
+  n: 36
+  sym: Ba
+  name: "Search-based bit allocation (HAQ, AutoQuantize)"
+  fam: mp
+  ch: 09_mixed_precision
+  year: 2019
+  ref: "Wang et al., CVPR 2019 (HAQ); NVIDIA ModelOpt AutoQuantize"
+  url: "https://arxiv.org/abs/1811.08886"
+  what: "Search per-layer formats under an effective-bits or latency budget using measured sensitivities (gradient/KL scores, RL in HAQ, a knapsack in AutoQuantize); keep the worst layers in FP8/BF16."
+  data: calib
+  cost: 1
+  risk: 1
+  gain: "e.g. 4.5–5 effective bits that match an all-FP8 model’s accuracy"
+  hw: "Any target with more than one supported format"
+  models: [llm, moe, vlm, cnn, vit]
+  targets: [blackwell, hopper, gpu, mobile]
+  goals: [mem, thr]
+  stage: 6
+  with: [fp4wa, gptq, hawq]
+  avoid: []
+  tools: ["ModelOpt AutoQuantize", "AIMET AMP", "NNCF"]
+  mat: 3
+
+- id: amp
+  n: 37
+  sym: Am
+  name: "Automatic mixed precision (training)"
+  fam: mp
+  ch: 09_mixed_precision
+  year: 2018
+  ref: "Micikevicius et al., ICLR 2018"
+  url: "https://arxiv.org/abs/1710.03740"
+  what: "Run matmuls and convolutions in FP16/BF16 while keeping FP32 master weights, FP32 reductions and (for FP16) dynamic loss scaling — the default way every network is trained."
+  data: train
+  cost: 0
+  risk: 0
+  gain: "~2× training speed and ~½ activation memory vs FP32"
+  hw: "Any GPU/TPU with half-precision matrix units"
+  models: [any]
+  targets: [gpu, hopper, blackwell]
+  goals: [train, thr]
+  stage: 7
+  with: [lptrain, qat]
+  avoid: []
+  tools: ["torch.autocast", "JAX", "Megatron"]
+  mat: 3
+
+# ------------------------------------------------------- arbitrary bit-width
+- id: arb
+  n: 38
+  sym: Ab
+  name: "Arbitrary bit-width packing"
+  fam: bw
+  ch: 05_arbitrary_bitwidth
+  year: 2024
+  ref: "Xia et al., FP6-LLM 2024; Brevitas"
+  url: "https://arxiv.org/abs/2401.14112"
+  what: "Quantize to non-power-of-two widths (3, 5, 6, 7 bits) and pack them densely or into bit-planes so memory traffic is exactly b/16 of FP16; unpack with shifts and masks in the kernel."
+  data: calib
+  cost: 0
+  risk: 1
+  gain: "Pick the accuracy/size point you need instead of the one the hardware names"
+  hw: "Memory-bound GPU/CPU kernels; FPGAs and dataflow fabrics natively"
+  models: [llm, cnn, vit]
+  targets: [gpu, cpu, fpga, asic]
+  goals: [mem, size]
+  stage: 6
+  with: [exl, hawq, bitserial, dataflow]
+  avoid: []
+  tools: ["Brevitas", "FP6-LLM kernels", "torchao uintx"]
+  mat: 2
+
+- id: bitserial
+  n: 39
+  sym: Bs
+  name: "Bit-serial & bit-plane arithmetic"
+  fam: bw
+  ch: 05_arbitrary_bitwidth
+  year: 2016
+  ref: "Judd et al., Stripes (MICRO 2016); Umuroglu et al., BISMO 2018"
+  url: "https://arxiv.org/abs/1806.08862"
+  what: "Decompose a b-bit operand into b binary planes and compute a dot product as a weighted sum of AND+popcount over planes — cost scales linearly with bits, so every bit saved is speed."
+  data: none
+  cost: 0
+  risk: 0
+  gain: "Latency ∝ wbits × abits on bit-serial hardware"
+  hw: "FPGAs, bit-serial ASICs, CPUs with popcount"
+  models: [cnn, llm]
+  targets: [fpga, asic, cpu]
+  goals: [lat, energy]
+  stage: 8
+  with: [arb, hawq, dataflow]
+  avoid: []
+  tools: ["BISMO", "FINN", "custom kernels"]
+  mat: 1
+
+- id: matq
+  n: 40
+  sym: Mq
+  name: "Matryoshka & any-precision nesting"
+  fam: bw
+  ch: 05_arbitrary_bitwidth
+  year: 2025
+  ref: "Nair et al., ICML 2025 (MatQuant); Park et al., 2024 (Any-Precision LLM)"
+  url: "https://arxiv.org/abs/2502.06786"
+  what: "Train or calibrate one INT8 model whose most-significant bits are themselves a good INT4 and INT2 model, so a single checkpoint serves many precisions by slicing bits."
+  data: finetune
+  cost: 2
+  risk: 1
+  gain: "One artefact, many bit-widths; better int2 than direct int2 (reported)"
+  hw: "Bit-plane storage; any integer kernel after slicing"
+  models: [llm]
+  targets: [gpu, mobile, asic]
+  goals: [mem, size]
+  stage: 7
+  with: [arb, qat]
+  avoid: []
+  tools: ["reference code", "MatGPTQ (2026)"]
+  mat: 1
+
+# ---------------------------------------------------------- QAT and training
+- id: qat
+  n: 41
+  sym: Qa
+  name: "Quantization-aware training (STE)"
+  fam: qat
+  ch: 10_qat
+  year: 2018
+  ref: "Jacob et al., 2018; Bengio et al., 2013 (STE)"
+  url: "https://arxiv.org/abs/1712.05877"
+  what: "Insert fake-quant (quantize→dequantize) nodes in the forward pass and train through them with the straight-through estimator, so the weights settle where rounding hurts least."
+  data: finetune
+  cost: 2
+  risk: 0
+  gain: "Recovers most of the PTQ gap; required for ≤4-bit activations on small models"
+  hw: "Any (produces standard integer models)"
+  models: [any]
+  targets: [any]
+  goals: [mem, lat, energy]
+  stage: 7
+  with: [lsq, pact, kdlogit, qad, bnfold]
+  avoid: [adaround]
+  tools: ["PyTorch AO / torchao", "ModelOpt", "AIMET", "Brevitas", "NNCF"]
+  mat: 3
+
+- id: lsq
+  n: 42
+  sym: Ls
+  name: "LSQ / LSQ+ (learned step size)"
+  fam: qat
+  ch: 10_qat
+  year: 2019
+  ref: "Esser et al., ICLR 2020; Bhalgat et al., 2020"
+  url: "https://arxiv.org/abs/1902.08153"
+  what: "Make the quantizer’s step size (and, in LSQ+, offset) a trainable parameter with a gradient derived through the rounding, scaled by 1/√(N·Qmax) for stability."
+  data: finetune
+  cost: 2
+  risk: 0
+  gain: "Full-precision accuracy at 3–4 bits on ImageNet CNNs (reported)"
+  hw: "Any"
+  models: [cnn, vit, llm]
+  targets: [any]
+  goals: [mem, lat, energy]
+  stage: 7
+  with: [qat, qad, kdlogit]
+  avoid: []
+  tools: ["Brevitas", "ModelOpt (LSQ for QAD)", "torchao"]
+  mat: 3
+
+- id: pact
+  n: 43
+  sym: Pa
+  name: "PACT"
+  fam: qat
+  ch: 10_qat
+  year: 2018
+  ref: "Choi et al., 2018"
+  url: "https://arxiv.org/abs/1805.06085"
+  what: "Replace ReLU with a clipped ReLU whose ceiling α is learned by backprop (with L2 decay), so the activation range itself is optimised for the quantizer."
+  data: finetune
+  cost: 2
+  risk: 0
+  gain: "4-bit activations on CNNs at near-FP accuracy (reported)"
+  hw: "Any"
+  models: [cnn]
+  targets: [mobile, mcu, fpga, asic]
+  goals: [lat, energy]
+  stage: 7
+  with: [qat, lsq]
+  avoid: []
+  tools: ["Brevitas", "hand-rolled"]
+  mat: 2
+
+- id: llmqat
+  n: 44
+  sym: Lq
+  name: "LLM-QAT & EfficientQAT"
+  fam: qat
+  ch: 10_qat
+  year: 2024
+  ref: "Liu et al., 2023; Chen et al., 2024"
+  url: "https://arxiv.org/abs/2407.11062"
+  what: "QAT that fits LLM budgets: data-free distillation from the model’s own generations (LLM-QAT), or block-wise training of all parameters followed by end-to-end training of only the quantization scales (EfficientQAT)."
+  data: finetune
+  cost: 2
+  risk: 1
+  gain: "2-bit Llama-2-70B within a few points of FP16 on one A100 in ~41 h (EfficientQAT, reported)"
+  hw: "Any GPU target"
+  models: [llm]
+  targets: [gpu, mobile]
+  goals: [mem]
+  stage: 7
+  with: [lsq, qad, lora]
+  avoid: []
+  tools: ["EfficientQAT repo", "torchao QAT"]
+  mat: 2
+
+- id: paretoq
+  n: 45
+  sym: Pq
+  name: "ParetoQ"
+  fam: qat
+  ch: 10_qat
+  year: 2025
+  ref: "Liu et al. (Meta), 2025"
+  url: "https://arxiv.org/abs/2502.02631"
+  what: "A unified QAT recipe and scaling study across 1, 1.58, 2, 3 and 4 bits; finds a learning transition between 2 and 3 bits and that ternary/2-bit sit on the size–accuracy Pareto front."
+  data: train
+  cost: 2
+  risk: 1
+  gain: "Ternary 600 M beating previous ternary 3 B (reported)"
+  hw: "Any low-bit kernel (torchao)"
+  models: [llm]
+  targets: [mobile, cpu, asic]
+  goals: [mem, energy]
+  stage: 7
+  with: [lsq, bitnet]
+  avoid: []
+  tools: ["torchao"]
+  mat: 2
+
+- id: bitnet
+  n: 46
+  sym: Bn
+  name: "BitNet b1.58 (ternary)"
+  fam: qat
+  ch: 10_qat
+  year: 2024
+  ref: "Ma et al., 2024; BitNet b1.58 2B4T, 2025"
+  url: "https://arxiv.org/abs/2504.12285"
+  what: "Train from scratch with ternary {−1, 0, +1} weights (absmean scaling) and 8-bit activations; matmuls become additions, and the 2B4T model matches same-size FP models (reported)."
+  data: train
+  cost: 3
+  risk: 1
+  gain: "~1.58 bits per weight; add-only inner loops"
+  hw: "CPUs via bitnet.cpp; ternary-friendly ASICs"
+  models: [llm]
+  targets: [cpu, asic, mobile]
+  goals: [mem, energy]
+  stage: 0
+  with: [paretoq, kdlogit]
+  avoid: [gptq]
+  tools: ["bitnet.cpp", "transformers"]
+  mat: 2
+
+- id: lptrain
+  n: 47
+  sym: Lp
+  name: "FP8 / FP4 low-precision training"
+  fam: qat
+  ch: 10_qat
+  year: 2025
+  ref: "DeepSeek-AI, V3 2024; Castro et al., Quartet 2025"
+  url: "https://arxiv.org/abs/2505.14669"
+  what: "Run the training matmuls themselves in FP8 (fine-grained tile scaling, DeepSeek-V3) or MXFP4/NVFP4 (Quartet, NVFP4 pre-training) so the trained model is natively low-precision."
+  data: train
+  cost: 3
+  risk: 1
+  gain: "≈1.3–2× training throughput; FP4-native checkpoints need no PTQ"
+  hw: "Hopper (FP8), Blackwell (FP4)"
+  models: [llm, moe]
+  targets: [hopper, blackwell]
+  goals: [train, thr]
+  stage: 0
+  with: [amp, fp4wa]
+  avoid: []
+  tools: ["Transformer Engine", "Megatron-Core", "torchao float8"]
+  mat: 2
+
+# ---------------------------------------------------------------- distillation
+- id: kdlogit
+  n: 48
+  sym: Kd
+  name: "Response (logit) distillation"
+  fam: kd
+  ch: 11_distillation
+  year: 2015
+  ref: "Hinton, Vinyals & Dean, 2015"
+  url: "https://arxiv.org/abs/1503.02531"
+  what: "Train the student on the teacher’s temperature-softened output distribution (KL × T²) plus the hard labels — the dark knowledge in the non-argmax probabilities is the signal."
+  data: finetune
+  cost: 2
+  risk: 0
+  gain: "The universal recovery step after pruning or quantization"
+  hw: "Training-time only"
+  models: [any]
+  targets: [any]
+  goals: [mem, lat, thr]
+  stage: 2
+  with: [llmstruct, chanprune, qat, qad]
+  avoid: []
+  tools: ["ModelOpt distill", "TRL GKDTrainer", "torchdistill"]
+  mat: 3
+
+- id: kdfeat
+  n: 49
+  sym: Kf
+  name: "Feature distillation (FitNets)"
+  fam: kd
+  ch: 11_distillation
+  year: 2014
+  ref: "Romero et al., ICLR 2015"
+  url: "https://arxiv.org/abs/1412.6550"
+  what: "Match intermediate hidden states through a learned projection (a “hint” layer) — denser signal than logits, essential when the student is much thinner than the teacher."
+  data: finetune
+  cost: 2
+  risk: 0
+  gain: "Faster, more stable recovery of pruned/thin students"
+  hw: "Training-time only"
+  models: [any]
+  targets: [any]
+  goals: [mem, lat]
+  stage: 2
+  with: [kdlogit, llmstruct]
+  avoid: []
+  tools: ["ModelOpt", "torchdistill"]
+  mat: 3
+
+- id: kdrel
+  n: 50
+  sym: Kr
+  name: "Relation distillation (RKD, CRD)"
+  fam: kd
+  ch: 11_distillation
+  year: 2019
+  ref: "Park et al., CVPR 2019; Tian et al., ICLR 2020"
+  url: "https://arxiv.org/abs/1904.05068"
+  what: "Transfer the structure between samples — pairwise distances and angles (RKD) or a contrastive objective over representations (CRD) — rather than per-sample outputs."
+  data: finetune
+  cost: 2
+  risk: 0
+  gain: "Strong for embedding/retrieval students"
+  hw: "Training-time only"
+  models: [cnn, vit, any]
+  targets: [any]
+  goals: [lat, mem]
+  stage: 2
+  with: [kdlogit, kdfeat]
+  avoid: []
+  tools: ["torchdistill", "RepDistiller"]
+  mat: 2
+
+- id: at
+  n: 51
+  sym: At
+  name: "Attention transfer"
+  fam: kd
+  ch: 11_distillation
+  year: 2016
+  ref: "Zagoruyko & Komodakis, ICLR 2017"
+  url: "https://arxiv.org/abs/1612.03928"
+  what: "Match spatial attention maps (channel-pooled activation energy) in CNNs — or attention matrices and value relations in transformers (MiniLM) — between teacher and student."
+  data: finetune
+  cost: 2
+  risk: 0
+  gain: "Cheap extra signal; MiniLM-style for small encoders"
+  hw: "Training-time only"
+  models: [cnn, vit, llm]
+  targets: [any]
+  goals: [lat, mem]
+  stage: 2
+  with: [kdlogit, kdfeat]
+  avoid: []
+  tools: ["torchdistill"]
+  mat: 2
+
+- id: selfkd
+  n: 52
+  sym: Sk
+  name: "Self-distillation"
+  fam: kd
+  ch: 11_distillation
+  year: 2018
+  ref: "Furlanello et al., ICML 2018; Zhang et al., ICCV 2019"
+  url: "https://arxiv.org/abs/1805.04770"
+  what: "The model is its own teacher: a previous checkpoint or generation (born-again networks), or the deepest exit teaching shallower exits of the same network."
+  data: finetune
+  cost: 2
+  risk: 0
+  gain: "Free accuracy; trains early-exit heads"
+  hw: "Training-time only"
+  models: [any]
+  targets: [any]
+  goals: [lat]
+  stage: 2
+  with: [earlyexit, kdlogit]
+  avoid: []
+  tools: ["hand-rolled"]
+  mat: 2
+
+- id: dml
+  n: 53
+  sym: Dm
+  name: "Online / mutual distillation"
+  fam: kd
+  ch: 11_distillation
+  year: 2017
+  ref: "Zhang et al., CVPR 2018"
+  url: "https://arxiv.org/abs/1706.00384"
+  what: "No fixed teacher: a cohort of students train together and each also matches the others’ predictions — peers regularise each other and all end up better than alone."
+  data: train
+  cost: 2
+  risk: 0
+  gain: "Teacher-free gains of 1–2 % (CIFAR/ImageNet, reported)"
+  hw: "Training-time only"
+  models: [cnn, vit]
+  targets: [any]
+  goals: [lat, mem]
+  stage: 2
+  with: [kdlogit]
+  avoid: []
+  tools: ["hand-rolled"]
+  mat: 2
+
+- id: dfkd
+  n: 54
+  sym: Dk
+  name: "Data-free distillation"
+  fam: kd
+  ch: 11_distillation
+  year: 2020
+  ref: "Chen et al., ICCV 2019 (DAFL); Yin et al., CVPR 2020 (DeepInversion)"
+  url: "https://arxiv.org/abs/1912.08795"
+  what: "Synthesise inputs from the teacher alone — invert BatchNorm statistics (DeepInversion) or train a generator — and distil on them; for LLMs, distil on the teacher’s own sampled text."
+  data: none
+  cost: 2
+  risk: 2
+  gain: "Compression when the training data is private or lost"
+  hw: "Training-time only"
+  models: [cnn, vit, llm]
+  targets: [any]
+  goals: [mem, lat]
+  stage: 2
+  with: [dfq, llmqat]
+  avoid: []
+  tools: ["reference code"]
+  mat: 2
+
+- id: seqkd
+  n: 55
+  sym: Sl
+  name: "Sequence-level & on-policy distillation"
+  fam: kd
+  ch: 11_distillation
+  year: 2023
+  ref: "Kim & Rush, 2016; Agarwal et al., ICLR 2024 (GKD); Gu et al., ICLR 2024 (MiniLLM)"
+  url: "https://arxiv.org/abs/2306.13649"
+  what: "For generative models: train on teacher-generated sequences (sequence KD), or on the student’s own samples scored by the teacher (on-policy GKD), often with reverse KL to avoid mode-covering."
+  data: finetune
+  cost: 2
+  risk: 0
+  gain: "Fixes exposure bias; the standard way small reasoning models are made"
+  hw: "Training-time only"
+  models: [llm, vlm, speech]
+  targets: [any]
+  goals: [lat, mem, thr]
+  stage: 2
+  with: [kdlogit, llmstruct, qad]
+  avoid: []
+  tools: ["TRL GKDTrainer", "ModelOpt", "NeMo"]
+  mat: 3
+
+- id: qad
+  n: 56
+  sym: Qz
+  name: "Quantization-aware distillation (QAD)"
+  fam: kd
+  ch: 11_distillation
+  year: 2026
+  ref: "NVIDIA, 2026"
+  url: "https://arxiv.org/abs/2601.20088"
+  what: "QAT where the loss is the KL to the frozen BF16 teacher instead of the task loss — the quantized student is pulled back to the original distribution, robust to partial data and post-RL models."
+  data: finetune
+  cost: 2
+  risk: 0
+  gain: "NVFP4 models recovered to near-BF16 on reasoning benchmarks (reported)"
+  hw: "Training-time; target Blackwell NVFP4 or any format"
+  models: [llm, moe, vlm]
+  targets: [blackwell, hopper, gpu, any]
+  goals: [mem, thr]
+  stage: 7
+  with: [fp4wa, lsq, qat, kdlogit]
+  avoid: []
+  tools: ["ModelOpt", "Megatron-Bridge", "NeMo"]
+  mat: 3
+
+# ------------------------------------------------------------------------ PEFT
+- id: lora
+  n: 57
+  sym: Lo
+  name: "LoRA"
+  fam: peft
+  ch: 12_lora_peft
+  year: 2021
+  ref: "Hu et al., ICLR 2022"
+  url: "https://arxiv.org/abs/2106.09685"
+  what: "Freeze W and learn a low-rank update ΔW = (α/r)·BA with B initialised to zero; merge after training so inference cost is unchanged."
+  data: finetune
+  cost: 1
+  risk: 0
+  gain: "≈0.1–1 % trainable parameters; fits fine-tuning on one GPU"
+  hw: "Training-time; free at inference once merged"
+  models: [any]
+  targets: [any]
+  goals: [train]
+  stage: 2
+  with: [qlora, kdlogit, llmstruct]
+  avoid: []
+  tools: ["PEFT", "Unsloth", "NeMo", "torchtune"]
+  mat: 3
+
+- id: qlora
+  n: 58
+  sym: Ql
+  name: "QLoRA"
+  fam: peft
+  ch: 12_lora_peft
+  year: 2023
+  ref: "Dettmers et al., NeurIPS 2023"
+  url: "https://arxiv.org/abs/2305.14314"
+  what: "LoRA on top of a frozen NF4-quantized base with double-quantized scales and paged optimizers — fine-tune a 65 B model on a single 48 GB GPU."
+  data: finetune
+  cost: 1
+  risk: 0
+  gain: "~4× less base-weight memory during fine-tuning"
+  hw: "Any CUDA GPU (bitsandbytes)"
+  models: [llm, vlm]
+  targets: [gpu]
+  goals: [train, mem]
+  stage: 2
+  with: [lora, loftq, gptq]
+  avoid: []
+  tools: ["bitsandbytes", "PEFT", "Unsloth"]
+  mat: 3
+
+- id: dora
+  n: 59
+  sym: Do
+  name: "DoRA"
+  fam: peft
+  ch: 12_lora_peft
+  year: 2024
+  ref: "Liu et al., ICML 2024"
+  url: "https://arxiv.org/abs/2402.09353"
+  what: "Decompose W into magnitude m and direction V/‖V‖; train m directly and the direction with LoRA — behaves more like full fine-tuning at the same rank."
+  data: finetune
+  cost: 1
+  risk: 0
+  gain: "Consistently above LoRA at equal rank (reported)"
+  hw: "Training-time; mergeable"
+  models: [llm, vlm, vit]
+  targets: [any]
+  goals: [train]
+  stage: 2
+  with: [lora, qlora]
+  avoid: []
+  tools: ["PEFT (use_dora=True)"]
+  mat: 3
+
+- id: adalora
+  n: 60
+  sym: Al
+  name: "AdaLoRA"
+  fam: peft
+  ch: 12_lora_peft
+  year: 2023
+  ref: "Zhang et al., ICLR 2023"
+  url: "https://arxiv.org/abs/2303.10512"
+  what: "Parameterise ΔW as an SVD-like PΛQ and prune singular values by an importance score during training, re-allocating a global rank budget to the matrices that need it."
+  data: finetune
+  cost: 1
+  risk: 0
+  gain: "Better quality per trainable parameter at tight budgets"
+  hw: "Training-time; mergeable"
+  models: [llm, vit]
+  targets: [any]
+  goals: [train]
+  stage: 2
+  with: [lora]
+  avoid: []
+  tools: ["PEFT"]
+  mat: 2
+
+- id: loraplus
+  n: 61
+  sym: L+
+  name: "LoRA+"
+  fam: peft
+  ch: 12_lora_peft
+  year: 2024
+  ref: "Hayou et al., ICML 2024"
+  url: "https://arxiv.org/abs/2402.12354"
+  what: "Give B a learning rate λ≈16× larger than A; the asymmetric rates fix LoRA’s inefficient feature learning at large width at zero extra cost."
+  data: finetune
+  cost: 1
+  risk: 0
+  gain: "Up to ~2× faster convergence (reported)"
+  hw: "Training-time"
+  models: [llm, vit]
+  targets: [any]
+  goals: [train]
+  stage: 2
+  with: [lora, dora]
+  avoid: []
+  tools: ["PEFT (loraplus optimizer)", "hand-rolled param groups"]
+  mat: 2
+
+- id: loftq
+  n: 62
+  sym: Lf
+  name: "LoftQ & PiSSA (quant-aware init)"
+  fam: peft
+  ch: 12_lora_peft
+  year: 2024
+  ref: "Li et al., ICLR 2024; Meng et al., NeurIPS 2024"
+  url: "https://arxiv.org/abs/2310.08659"
+  what: "Initialise A, B so that Q + BA ≈ W from the start (alternating quantize/SVD in LoftQ; principal singular vectors in PiSSA) instead of starting from the quantization error."
+  data: finetune
+  cost: 1
+  risk: 0
+  gain: "Large gains over QLoRA at 2–3 bit bases"
+  hw: "Training-time"
+  models: [llm]
+  targets: [gpu]
+  goals: [train, mem]
+  stage: 2
+  with: [qlora, lrquant]
+  avoid: []
+  tools: ["PEFT (init_lora_weights)"]
+  mat: 2
+
+# -------------------------------------------------------------------- sparsity
+- id: nm
+  n: 63
+  sym: Nm
+  name: "N:M semi-structured sparsity"
+  fam: sp
+  ch: 13_sparsity
+  year: 2021
+  ref: "Mishra et al. (NVIDIA), 2021"
+  url: "https://arxiv.org/abs/2104.08378"
+  what: "Keep N of every M consecutive weights (2:4 on NVIDIA Ampere+), storing 2-bit indices; sparse tensor cores skip the zeros for up to 2× math throughput."
+  data: finetune
+  cost: 2
+  risk: 1
+  gain: "Up to 2× GEMM throughput; ~1.1–1.5× end-to-end in practice"
+  hw: "NVIDIA A100/H100/B200 sparse tensor cores, some NPUs"
+  models: [cnn, vit, llm]
+  targets: [gpu, hopper, blackwell]
+  goals: [thr, lat]
+  stage: 5
+  with: [sparsegpt, wanda, kdlogit, gptq]
+  avoid: [blocksp]
+  tools: ["ModelOpt sparsity", "torchao", "cuSPARSELt", "TensorRT"]
+  mat: 3
+
+- id: blocksp
+  n: 64
+  sym: Bk
+  name: "Block sparsity"
+  fam: sp
+  ch: 13_sparsity
+  year: 2017
+  ref: "Gray, Radford & Kingma (OpenAI), 2017; Lagunas et al., 2021"
+  url: "https://arxiv.org/abs/2109.04838"
+  what: "Zero whole tiles (e.g. 16×16 or 32×32) so kernels skip tiles without per-element indexing; the block size matches the hardware MMA tile."
+  data: finetune
+  cost: 2
+  risk: 2
+  gain: "Real speed-ups at 70–90 % sparsity on GPUs and NPUs"
+  hw: "GPUs (Triton/block-sparse kernels), NPUs with tile skipping"
+  models: [vit, llm, cnn]
+  targets: [gpu, mobile, asic]
+  goals: [lat, thr]
+  stage: 5
+  with: [movement, kdlogit]
+  avoid: [nm]
+  tools: ["Triton block-sparse", "nn_pruning"]
+  mat: 2
+
+- id: actsp
+  n: 65
+  sym: Ap
+  name: "Activation sparsity (ReLUfication, TEAL)"
+  fam: sp
+  ch: 13_sparsity
+  year: 2024
+  ref: "Mirzadeh et al., ICLR 2024; Liu et al., TEAL 2024"
+  url: "https://arxiv.org/abs/2408.14690"
+  what: "Zero small activations (by thresholding hidden states, or by swapping SiLU/GELU back to ReLU and fine-tuning), then skip the matching weight columns in memory-bound decode."
+  data: calib
+  cost: 1
+  risk: 1
+  gain: "TEAL: 40–50 % model-wide sparsity, up to ~1.5–1.8× decode (reported)"
+  hw: "Batch-1 decode on GPU/CPU; sparse-aware NPUs"
+  models: [llm]
+  targets: [gpu, cpu, mobile]
+  goals: [lat]
+  stage: 9
+  with: [gptq, awq]
+  avoid: []
+  tools: ["TEAL repo", "PowerInfer"]
+  mat: 2
+
+- id: dynsp
+  n: 66
+  sym: Dy
+  name: "Contextual sparsity (Deja Vu)"
+  fam: sp
+  ch: 13_sparsity
+  year: 2023
+  ref: "Liu et al., ICML 2023 (Deja Vu); Song et al., 2023 (PowerInfer)"
+  url: "https://arxiv.org/abs/2310.17157"
+  what: "A tiny predictor guesses, per input, which attention heads and MLP neurons will matter and only those are computed — sparsity that changes token by token."
+  data: calib
+  cost: 1
+  risk: 2
+  gain: "~2× decode on OPT-175B (Deja Vu, reported); hot/cold neuron split for CPU+GPU (PowerInfer)"
+  hw: "GPU/CPU decode; hybrid offload"
+  models: [llm]
+  targets: [gpu, cpu]
+  goals: [lat]
+  stage: 9
+  with: [actsp]
+  avoid: []
+  tools: ["PowerInfer", "reference code"]
+  mat: 1
+
+# --------------------------------------------------------------------- pruning
+- id: magprune
+  n: 67
+  sym: Mg
+  name: "Magnitude pruning & GMP schedule"
+  fam: pr
+  ch: 14_pruning
+  year: 2017
+  ref: "Han et al., 2015; Zhu & Gupta, 2017"
+  url: "https://arxiv.org/abs/1710.01878"
+  what: "Remove the smallest-|w| weights, gradually ramping sparsity with a cubic schedule s(t) = s_f + (s_i − s_f)(1 − t/T)³ while training continues."
+  data: finetune
+  cost: 2
+  risk: 1
+  gain: "80–90 % unstructured sparsity on CNNs/RNNs with small loss (reported)"
+  hw: "Needs sparse kernels or N:M to turn into speed"
+  models: [any]
+  targets: [cpu, gpu, fpga]
+  goals: [size, mem]
+  stage: 5
+  with: [nm, kdlogit, palett]
+  avoid: []
+  tools: ["torch.nn.utils.prune", "NNCF", "TF-MOT"]
+  mat: 3
+
+- id: obs
+  n: 68
+  sym: Ob
+  name: "OBD / OBS (Hessian-based)"
+  fam: pr
+  ch: 14_pruning
+  year: 1993
+  ref: "LeCun et al., 1989; Hassibi & Stork, 1993; Kurtic et al., 2022"
+  url: "https://arxiv.org/abs/2203.07259"
+  what: "Score weights by the loss increase their removal causes, w²/(2[H⁻¹]qq), and update the survivors by −(w_q/[H⁻¹]qq)·H⁻¹e_q — the ancestor of SparseGPT and GPTQ."
+  data: calib
+  cost: 1
+  risk: 1
+  gain: "The most accurate one-shot criterion; Optimal BERT Surgeon scales it"
+  hw: "Same as magnitude"
+  models: [any]
+  targets: [any]
+  goals: [size, mem]
+  stage: 5
+  with: [sparsegpt, nm]
+  avoid: []
+  tools: ["SparseML (archived)", "reference code"]
+  mat: 2
+
+- id: movement
+  n: 69
+  sym: Mv
+  name: "Movement pruning"
+  fam: pr
+  ch: 14_pruning
+  year: 2020
+  ref: "Sanh, Wolf & Rush, NeurIPS 2020"
+  url: "https://arxiv.org/abs/2005.07683"
+  what: "During fine-tuning, prune weights moving toward zero (score −w·∂L/∂w accumulated), not those that are small — the right criterion when the task differs from pre-training."
+  data: finetune
+  cost: 2
+  risk: 1
+  gain: "Better than magnitude at high sparsity in transfer learning"
+  hw: "As magnitude; block variant gives real speed"
+  models: [llm, vit]
+  targets: [any]
+  goals: [size, lat]
+  stage: 5
+  with: [blocksp, kdlogit]
+  avoid: []
+  tools: ["nn_pruning"]
+  mat: 2
+
+- id: lth
+  n: 70
+  sym: Lt
+  name: "Lottery ticket hypothesis"
+  fam: pr
+  ch: 14_pruning
+  year: 2018
+  ref: "Frankle & Carbin, ICLR 2019"
+  url: "https://arxiv.org/abs/1803.03635"
+  what: "Dense networks contain sparse subnetworks that train to full accuracy from their original (or early-rewound) initialisation; found by iterative magnitude pruning with rewinding."
+  data: train
+  cost: 3
+  risk: 1
+  gain: "Insight more than tool: explains why sparse training can work"
+  hw: "Same as unstructured sparsity"
+  models: [cnn, vit]
+  targets: [any]
+  goals: [size, train]
+  stage: 5
+  with: [magprune]
+  avoid: []
+  tools: ["open_lth"]
+  mat: 1
+
+- id: sparsegpt
+  n: 71
+  sym: Sg
+  name: "SparseGPT"
+  fam: pr
+  ch: 14_pruning
+  year: 2023
+  ref: "Frantar & Alistarh, ICML 2023"
+  url: "https://arxiv.org/abs/2301.00774"
+  what: "One-shot OBS for giant models: column by column, choose a mask and update the remaining weights with the shared inverse Hessian — 50 % (or 2:4) sparsity on 175 B models in hours, no retraining."
+  data: calib
+  cost: 1
+  risk: 1
+  gain: "50 % unstructured on OPT-175B with small perplexity rise (reported)"
+  hw: "2:4 tensor cores for speed; otherwise size only"
+  models: [llm]
+  targets: [gpu, hopper, blackwell]
+  goals: [size, thr]
+  stage: 5
+  with: [nm, gptq, kdlogit]
+  avoid: []
+  tools: ["llm-compressor", "ModelOpt"]
+  mat: 3
+
+- id: wanda
+  n: 72
+  sym: Wa
+  name: "Wanda"
+  fam: pr
+  ch: 14_pruning
+  year: 2023
+  ref: "Sun et al., ICLR 2024"
+  url: "https://arxiv.org/abs/2306.11695"
+  what: "Prune by |W| · ‖X‖₂ (weight magnitude times input-feature norm), compared per output row — no weight update, no Hessian, a single forward pass of calibration data."
+  data: calib
+  cost: 0
+  risk: 1
+  gain: "SparseGPT-level 50 % sparsity in seconds"
+  hw: "As SparseGPT"
+  models: [llm, vit]
+  targets: [gpu, hopper, blackwell]
+  goals: [size, thr]
+  stage: 5
+  with: [nm, gptq, kdlogit]
+  avoid: []
+  tools: ["llm-compressor", "reference code"]
+  mat: 3
+
+- id: chanprune
+  n: 73
+  sym: Ch
+  name: "Channel / filter pruning"
+  fam: pr
+  ch: 14_pruning
+  year: 2017
+  ref: "Li et al., ICLR 2017; Liu et al., ICCV 2017 (network slimming)"
+  url: "https://arxiv.org/abs/1708.06519"
+  what: "Remove whole output channels (filters) by L1 norm or by L1-regularised BatchNorm γ (network slimming), shrinking the dense tensors themselves — speed-up on any hardware."
+  data: finetune
+  cost: 2
+  risk: 2
+  gain: "1.5–3× FLOP reduction on CNNs with fine-tuning"
+  hw: "Every device (dense, smaller)"
+  models: [cnn]
+  targets: [mobile, mcu, cpu, fpga, asic]
+  goals: [lat, energy, mem]
+  stage: 1
+  with: [kdlogit, bnre, qat]
+  avoid: []
+  tools: ["Torch-Pruning", "NNCF", "AIMET channel pruning"]
+  mat: 3
+
+- id: llmstruct
+  n: 74
+  sym: Mn
+  name: "Structured LLM pruning (Minitron)"
+  fam: pr
+  ch: 14_pruning
+  year: 2024
+  ref: "Muralidharan et al., 2024; Ma et al., 2023; Ashkboos et al., 2024; Men et al., 2024"
+  url: "https://arxiv.org/abs/2407.14679"
+  what: "Remove whole layers (depth), heads, MLP neurons or embedding channels (width) by activation-based importance, then distil from the original — Minitron does it with <3 % of the original tokens."
+  data: train
+  cost: 2
+  risk: 1
+  gain: "A smaller dense model family from one large one (8B→4B, 15B→8B)"
+  hw: "Every device (dense, smaller)"
+  models: [llm, moe, vlm]
+  targets: [any]
+  goals: [lat, mem, thr]
+  stage: 1
+  with: [kdlogit, seqkd, kdfeat, gptq, fp4wa]
+  avoid: []
+  tools: ["ModelOpt prune", "NeMo", "LLM-Pruner", "SliceGPT"]
+  mat: 3
+
+- id: expertprune
+  n: 75
+  sym: Xp
+  name: "MoE expert pruning & merging (REAP)"
+  fam: pr
+  ch: 14_pruning
+  year: 2025
+  ref: "Cerebras Research, ICLR 2026 (REAP)"
+  url: "https://arxiv.org/abs/2510.13999"
+  what: "Drop (or merge) whole experts ranked by router-weighted activation norms on calibration data; REAP argues pruning beats merging for one-shot generative compression."
+  data: calib
+  cost: 1
+  risk: 1
+  gain: "~50 % of experts removed with ≤2 % drop on code tasks (reported)"
+  hw: "Every device (fewer, unchanged experts)"
+  models: [moe]
+  targets: [any]
+  goals: [mem]
+  stage: 1
+  with: [gptq, fp4wa, kdlogit]
+  avoid: []
+  tools: ["REAP repo"]
+  mat: 2
+
+# ----------------------------------------------------------- low-rank & sharing
+- id: svd
+  n: 76
+  sym: Sv
+  name: "SVD factorisation (ASVD, SVD-LLM)"
+  fam: lr
+  ch: 15_low_rank_and_sharing
+  year: 2024
+  ref: "Denton et al., 2014; Yuan et al., 2023; Wang et al., ICLR 2025"
+  url: "https://arxiv.org/abs/2403.07378"
+  what: "Replace W (m×n) with UₖVₖ (m×k + k×n); LLM variants whiten by activation statistics first (ASVD scales by activations, SVD-LLM uses a Cholesky whitening) so truncation tracks output error."
+  data: calib
+  cost: 1
+  risk: 2
+  gain: "Smaller, faster dense layers when k ≪ mn/(m+n)"
+  hw: "Every device (two smaller GEMMs)"
+  models: [llm, cnn, vit]
+  targets: [any]
+  goals: [mem, lat]
+  stage: 1
+  with: [lora, kdlogit, gptq]
+  avoid: []
+  tools: ["reference code", "torch.linalg.svd"]
+  mat: 2
+
+- id: tensordec
+  n: 77
+  sym: Tk
+  name: "Tucker / CP decomposition"
+  fam: lr
+  ch: 15_low_rank_and_sharing
+  year: 2015
+  ref: "Lebedev et al., ICLR 2015; Kim et al., ICLR 2016"
+  url: "https://arxiv.org/abs/1511.06530"
+  what: "Factor a 4-D conv kernel into a chain of smaller convs: Tucker-2 → 1×1, k×k core, 1×1; CP → 1×1, k×1, 1×k depthwise, 1×1."
+  data: finetune
+  cost: 1
+  risk: 2
+  gain: "2–4× fewer conv FLOPs on VGG/AlexNet-era nets (reported)"
+  hw: "Every device"
+  models: [cnn]
+  targets: [mobile, cpu, gpu]
+  goals: [lat, mem]
+  stage: 1
+  with: [kdlogit, qat]
+  avoid: []
+  tools: ["TensorLy", "reference code"]
+  mat: 2
+
+- id: lrquant
+  n: 78
+  sym: Lr
+  name: "Low-rank + quantization (SVDQuant, LQER)"
+  fam: lr
+  ch: 15_low_rank_and_sharing
+  year: 2024
+  ref: "Li et al., ICLR 2025 (SVDQuant); Zhang et al., ICML 2024 (LQER)"
+  url: "https://arxiv.org/abs/2411.05007"
+  what: "W ≈ L₁L₂ + Q(W − L₁L₂): a small 16-bit low-rank branch absorbs outliers and the residual quantizes to 4 bits; SVDQuant fuses both branches in one kernel (Nunchaku)."
+  data: calib
+  cost: 1
+  risk: 1
+  gain: "W4A4 diffusion transformers (FLUX) at near-BF16 quality, ~3× faster (reported)"
+  hw: "GPUs with INT4/NVFP4"
+  models: [diff, llm]
+  targets: [gpu, blackwell]
+  goals: [mem, thr, lat]
+  stage: 6
+  with: [smooth, fp4wa, loftq]
+  avoid: []
+  tools: ["Nunchaku / DeepCompressor", "ModelOpt"]
+  mat: 2
+
+- id: palett
+  n: 79
+  sym: Pl
+  name: "Clustering, palettization & Huffman"
+  fam: lr
+  ch: 15_low_rank_and_sharing
+  year: 2015
+  ref: "Han, Mao & Dally, ICLR 2016 (Deep Compression); Apple coremltools"
+  url: "https://arxiv.org/abs/1510.00149"
+  what: "Cluster weights with k-means into 2ᵇ centroids (a palette / LUT), store b-bit indices, entropy-code them; pruning + clustering + Huffman gave 35–49× smaller CNNs."
+  data: calib
+  cost: 1
+  risk: 1
+  gain: "4–6 bit palettes are near-lossless; LUT dequant is cheap on Apple Neural Engine"
+  hw: "Apple ANE/GPU (palettized weights), any CPU"
+  models: [cnn, llm, diff, vit]
+  targets: [mobile, cpu]
+  goals: [size, mem]
+  stage: 6
+  with: [magprune, spqr]
+  avoid: []
+  tools: ["coremltools.optimize", "TF-MOT clustering"]
+  mat: 3
+
+# -------------------------------------------------------- compact architecture
+- id: repvgg
+  n: 80
+  sym: Rv
+  name: "RepVGG structural reparameterization"
+  fam: arch
+  ch: 16_compact_architectures
+  year: 2021
+  ref: "Ding et al., CVPR 2021"
+  url: "https://arxiv.org/abs/2101.03697"
+  what: "Train with parallel 3×3, 1×1 and identity branches (each with BN); at deploy, fold BNs and sum the kernels into a single 3×3 conv — multi-branch accuracy, plain-VGG speed."
+  data: train
+  cost: 2
+  risk: 0
+  gain: "Single-path 3×3 networks: ideal for NPUs and dataflow fabrics"
+  hw: "Every device; especially 3×3-optimised NPUs"
+  models: [cnn]
+  targets: [mobile, mcu, fpga, asic, gpu]
+  goals: [lat, energy]
+  stage: 0
+  with: [bnfold, qat]
+  avoid: []
+  tools: ["RepVGG repo", "timm", "MobileOne"]
+  mat: 3
+
+- id: dbb
+  n: 81
+  sym: Db
+  name: "Diverse Branch Block (DBB)"
+  fam: arch
+  ch: 16_compact_architectures
+  year: 2021
+  ref: "Ding et al., CVPR 2021"
+  url: "https://arxiv.org/abs/2103.13425"
+  what: "A richer train-time block — k×k, 1×1, 1×1→k×k, 1×1→avg-pool — all of which are linear and collapse into one k×k conv at inference through six equivalence transforms."
+  data: train
+  cost: 2
+  risk: 0
+  gain: "Free +0.5–1.5 % top-1 on standard backbones (reported)"
+  hw: "Every device"
+  models: [cnn]
+  targets: [any]
+  goals: [lat]
+  stage: 0
+  with: [repvgg, bnfold]
+  avoid: []
+  tools: ["DBB repo"]
+  mat: 2
+
+- id: orepa
+  n: 82
+  sym: Or
+  name: "OREPA (online reparameterization)"
+  fam: arch
+  ch: 16_compact_architectures
+  year: 2022
+  ref: "Hu et al., CVPR 2022"
+  url: "https://arxiv.org/abs/2204.00826"
+  what: "Remove the non-linear BN inside branches (replace with linear scaling) so the multi-branch block is squeezed into a single conv during training too — ~70 % less training memory."
+  data: train
+  cost: 2
+  risk: 0
+  gain: "DBB-level accuracy at a fraction of the training cost"
+  hw: "Every device"
+  models: [cnn]
+  targets: [any]
+  goals: [lat, train]
+  stage: 0
+  with: [repvgg, dbb]
+  avoid: []
+  tools: ["OREPA repo"]
+  mat: 2
+
+- id: dwsep
+  n: 83
+  sym: Dw
+  name: "Depthwise-separable & grouped convolutions"
+  fam: arch
+  ch: 16_compact_architectures
+  year: 2017
+  ref: "Howard et al., 2017 (MobileNet); Chollet, 2017; Xie et al., 2017"
+  url: "https://arxiv.org/abs/1704.04861"
+  what: "Split a k×k×Cin×Cout conv into a per-channel k×k depthwise conv and a 1×1 pointwise conv: cost ratio 1/Cout + 1/k² (≈ 8–9× cheaper for 3×3)."
+  data: train
+  cost: 2
+  risk: 1
+  gain: "8–9× fewer MACs per 3×3 layer"
+  hw: "Mobile CPUs/NPUs; memory-bound on GPUs"
+  models: [cnn]
+  targets: [mobile, mcu, cpu]
+  goals: [lat, energy, mem]
+  stage: 0
+  with: [invres, nas, cle]
+  avoid: []
+  tools: ["timm", "Keras"]
+  mat: 3
+
+- id: invres
+  n: 84
+  sym: Ir
+  name: "Inverted residuals & squeeze-excite"
+  fam: arch
+  ch: 16_compact_architectures
+  year: 2018
+  ref: "Sandler et al., 2018; Hu et al., 2018; Tan & Le, 2019; Qin et al., 2024 (MobileNetV4)"
+  url: "https://arxiv.org/abs/1801.04381"
+  what: "Expand (1×1) → depthwise → project (1×1, linear) with the residual on the narrow ends, optionally re-weighted by squeeze-excite; EfficientNet scales width/depth/resolution together, MobileNetV4 unifies blocks (UIB)."
+  data: train
+  cost: 2
+  risk: 0
+  gain: "Pareto-front mobile backbones"
+  hw: "Mobile NPUs/CPUs"
+  models: [cnn]
+  targets: [mobile, mcu]
+  goals: [lat, energy]
+  stage: 0
+  with: [dwsep, nas, qat]
+  avoid: []
+  tools: ["timm", "TF Model Garden"]
+  mat: 3
+
+- id: nas
+  n: 85
+  sym: Na
+  name: "Neural architecture search (HW-aware)"
+  fam: arch
+  ch: 16_compact_architectures
+  year: 2019
+  ref: "Liu et al., 2019 (DARTS); Cai et al., 2019 (ProxylessNAS), 2020 (Once-for-All); Tan et al., 2019 (MnasNet)"
+  url: "https://arxiv.org/abs/1908.09791"
+  what: "Search the architecture against measured latency on the target: RL (MnasNet), differentiable relaxation (DARTS, ProxylessNAS), or train one weight-sharing supernet and extract subnets per device (Once-for-All)."
+  data: train
+  cost: 3
+  risk: 1
+  gain: "Models designed for the chip, not ported to it"
+  hw: "Any (latency look-up table per target)"
+  models: [cnn, vit, llm]
+  targets: [mobile, mcu, gpu, asic]
+  goals: [lat, energy]
+  stage: 0
+  with: [invres, dwsep, qat, kdlogit]
+  avoid: []
+  tools: ["ModelOpt NAS", "Once-for-All", "NNI"]
+  mat: 2
+
+- id: effattn
+  n: 86
+  sym: Ea
+  name: "Efficient attention (GQA, MLA, sliding window)"
+  fam: arch
+  ch: 16_compact_architectures
+  year: 2023
+  ref: "Ainslie et al., 2023 (GQA); DeepSeek-AI, 2024 (MLA)"
+  url: "https://arxiv.org/abs/2305.13245"
+  what: "Shrink the KV cache by architecture: share K/V heads across query groups (GQA/MQA), compress K/V into a low-rank latent (MLA), or restrict attention to a window on most layers."
+  data: train
+  cost: 2
+  risk: 1
+  gain: "4–8× (GQA) to ~50× (MLA vs MHA) smaller KV cache"
+  hw: "Every LLM server"
+  models: [llm, vlm, moe]
+  targets: [any]
+  goals: [mem, thr]
+  stage: 0
+  with: [kvq, kvevict, specdec]
+  avoid: []
+  tools: ["uptraining from MHA checkpoints", "transformers"]
+  mat: 3
+
+# ----------------------------------------------------------- dynamic inference
+- id: earlyexit
+  n: 87
+  sym: Ee
+  name: "Early exit & dynamic depth"
+  fam: dyn
+  ch: 17_dynamic_inference
+  year: 2022
+  ref: "Teerapittayanon et al., 2016; Schuster et al., 2022 (CALM); Elhoushi et al., 2024 (LayerSkip); Raposo et al., 2024 (MoD)"
+  url: "https://arxiv.org/abs/2207.07061"
+  what: "Attach classifiers to intermediate layers and stop when confident (BranchyNet, CALM), or route each token past some blocks (Mixture-of-Depths); LayerSkip self-speculates with its own early layers."
+  data: finetune
+  cost: 2
+  risk: 2
+  gain: "1.5–3× average-case speed-ups on easy inputs (reported)"
+  hw: "Batch-1 / edge; batching makes it harder"
+  models: [llm, cnn, vit]
+  targets: [mobile, cpu, gpu]
+  goals: [lat, energy]
+  stage: 9
+  with: [selfkd, specdec]
+  avoid: []
+  tools: ["LayerSkip", "hand-rolled"]
+  mat: 2
+
+- id: tome
+  n: 88
+  sym: Tm
+  name: "Token pruning & merging (ToMe)"
+  fam: dyn
+  ch: 17_dynamic_inference
+  year: 2023
+  ref: "Bolya et al., ICLR 2023 (ToMe); Rao et al., 2021 (DynamicViT); Liang et al., 2022 (EViT)"
+  url: "https://arxiv.org/abs/2210.09461"
+  what: "Reduce the number of ViT tokens as depth increases: merge the r most similar tokens per layer by bipartite matching (ToMe, training-free), or drop inattentive tokens (EViT, DynamicViT)."
+  data: none
+  cost: 0
+  risk: 1
+  gain: "~2× ViT throughput for ~0.2–0.5 % top-1 (ToMe on ViT-L, reported)"
+  hw: "Every device"
+  models: [vit, vlm, diff]
+  targets: [any]
+  goals: [thr, lat]
+  stage: 9
+  with: [fp4wa, qat, kdlogit]
+  avoid: []
+  tools: ["ToMe repo", "timm"]
+  mat: 3
+
+- id: specdec
+  n: 89
+  sym: Sd
+  name: "Speculative decoding (EAGLE-3, MTP)"
+  fam: dyn
+  ch: 17_dynamic_inference
+  year: 2025
+  ref: "Leviathan et al., 2023; Li et al., EAGLE-3 2025"
+  url: "https://arxiv.org/abs/2503.01840"
+  what: "A cheap drafter proposes k tokens, the target verifies them in one parallel pass and accepts a prefix with rejection sampling — lossless; EAGLE-3 drafts from the target’s own hidden states."
+  data: finetune
+  cost: 1
+  risk: 0
+  gain: "2–4× lower latency at small batch (output distribution unchanged)"
+  hw: "Every LLM server; best at low batch"
+  models: [llm, moe, vlm]
+  targets: [gpu, hopper, blackwell, cpu]
+  goals: [lat]
+  stage: 9
+  with: [gptq, awq, fp4wa, kvq]
+  avoid: []
+  tools: ["vLLM", "SGLang", "TensorRT-LLM", "SpecForge", "ModelOpt"]
+  mat: 3
+
+- id: kvevict
+  n: 90
+  sym: Ke
+  name: "KV eviction & compression (H2O, SnapKV)"
+  fam: dyn
+  ch: 17_dynamic_inference
+  year: 2024
+  ref: "Zhang et al., 2023 (H2O); Xiao et al., 2024 (StreamingLLM); Li et al., 2024 (SnapKV)"
+  url: "https://arxiv.org/abs/2404.14469"
+  what: "Keep only the KV entries that attention actually uses — heavy hitters, attention sinks plus a recent window, or prompt positions selected by an observation window."
+  data: none
+  cost: 0
+  risk: 2
+  gain: "Bounded KV memory for long contexts"
+  hw: "Every LLM server"
+  models: [llm, vlm]
+  targets: [any]
+  goals: [mem, thr]
+  stage: 9
+  with: [kvq, effattn]
+  avoid: []
+  tools: ["kvpress", "vLLM/SGLang plugins"]
+  mat: 2
+
+# -------------------------------------------------------------- graph & compile
+- id: bnfold
+  n: 91
+  sym: Bf
+  name: "BatchNorm folding"
+  fam: graph
+  ch: 18_graph_optimization
+  year: 2018
+  ref: "Jacob et al., CVPR 2018"
+  url: "https://arxiv.org/abs/1712.05877"
+  what: "Fold y = γ(Wx + b − μ)/σ + β into W′ = (γ/σ)·W and b′ = γ(b − μ)/σ + β so the BN disappears — always before calibration, and simulated during QAT."
+  data: none
+  cost: 0
+  risk: 0
+  gain: "One fewer memory pass per conv; required for correct INT8 ranges"
+  hw: "Every device"
+  models: [cnn]
+  targets: [any]
+  goals: [lat, energy]
+  stage: 3
+  with: [cle, fusion, qat]
+  avoid: []
+  tools: ["every compiler", "torch.ao fuse_modules"]
+  mat: 3
+
+- id: fusion
+  n: 92
+  sym: Fu
+  name: "Operator fusion"
+  fam: graph
+  ch: 18_graph_optimization
+  year: 2018
+  ref: "Chen et al., OSDI 2018 (TVM); Dao et al., 2022 (FlashAttention)"
+  url: "https://arxiv.org/abs/2205.14135"
+  what: "Compute several ops in one kernel so intermediates stay in registers/SRAM: conv+BN+ReLU, matmul+bias+GELU, dequant+GEMM, and whole attention (FlashAttention)."
+  data: none
+  cost: 0
+  risk: 0
+  gain: "Often the largest single speed-up for memory-bound graphs"
+  hw: "Every device"
+  models: [any]
+  targets: [any]
+  goals: [lat, thr, energy]
+  stage: 8
+  with: [bnfold, layout, autotune, memplan]
+  avoid: []
+  tools: ["torch.compile", "TensorRT", "XLA", "TVM", "ONNX Runtime"]
+  mat: 3
+
+- id: constfold
+  n: 93
+  sym: Cf
+  name: "Constant folding, DCE & CSE"
+  fam: graph
+  ch: 18_graph_optimization
+  year: 2016
+  ref: "Classic compiler passes; ONNX Runtime graph optimizations"
+  url: "https://onnxruntime.ai/docs/performance/model-optimizations/graph-optimizations.html"
+  what: "Pre-compute subgraphs that depend only on constants (shape arithmetic, weight transposes, dequant of frozen weights), delete unused nodes, and merge identical subexpressions."
+  data: none
+  cost: 0
+  risk: 0
+  gain: "Smaller graphs, fewer launches; enables later fusions"
+  hw: "Every device"
+  models: [any]
+  targets: [any]
+  goals: [lat]
+  stage: 8
+  with: [fusion, bnfold]
+  avoid: []
+  tools: ["onnx-simplifier", "ONNX Runtime", "torch.fx", "TensorRT"]
+  mat: 3
+
+- id: layout
+  n: 94
+  sym: Ly
+  name: "Layout transforms & tiling"
+  fam: graph
+  ch: 18_graph_optimization
+  year: 2018
+  ref: "Chen et al., OSDI 2018 (TVM); oneDNN"
+  url: "https://arxiv.org/abs/1802.04799"
+  what: "Choose memory layouts per op and target (NCHW↔NHWC, blocked NCHWc, interleaved int4 for tensor cores) and tile loops so each tile fits the cache/SRAM level it runs from."
+  data: none
+  cost: 0
+  risk: 0
+  gain: "2–10× for convs whose default layout fights the hardware"
+  hw: "Every device"
+  models: [any]
+  targets: [any]
+  goals: [lat, thr]
+  stage: 8
+  with: [fusion, autotune, npusched]
+  avoid: []
+  tools: ["TVM", "oneDNN", "TensorRT", "Triton"]
+  mat: 3
+
+- id: memplan
+  n: 95
+  sym: Mp
+  name: "Memory planning & buffer reuse"
+  fam: graph
+  ch: 18_graph_optimization
+  year: 2020
+  ref: "Pisarchyk & Lee, 2020"
+  url: "https://arxiv.org/abs/2001.03288"
+  what: "Compute tensor lifetimes, then pack them into one arena by offset (interval colouring), run ops in place where legal, and alias views — sets the peak RAM of MCU and NPU deployments."
+  data: none
+  cost: 0
+  risk: 0
+  gain: "Often 2–4× lower peak activation memory"
+  hw: "MCUs, NPUs, every runtime"
+  models: [any]
+  targets: [mcu, mobile, asic]
+  goals: [mem]
+  stage: 8
+  with: [fusion, partition]
+  avoid: []
+  tools: ["TFLite Micro", "ExecuTorch", "TVM"]
+  mat: 3
+
+- id: partition
+  n: 96
+  sym: Pt
+  name: "Graph partitioning & placement"
+  fam: graph
+  ch: 18_graph_optimization
+  year: 2021
+  ref: "Chen et al., 2021 (TVM BYOC); Jia et al., 2019 (FlexFlow)"
+  url: "https://arxiv.org/abs/2105.03215"
+  what: "Split the graph across devices or cores — NPU for supported ops, CPU fallback for the rest, pipeline stages across chips — minimising transfers and balancing stage time."
+  data: none
+  cost: 0
+  risk: 0
+  gain: "Avoids the 10× cliff when one unsupported op forces a CPU round-trip"
+  hw: "Heterogeneous SoCs, multi-chip systems"
+  models: [any]
+  targets: [mobile, asic, fpga]
+  goals: [lat, thr]
+  stage: 8
+  with: [npusched, dataflow, memplan]
+  avoid: []
+  tools: ["TVM BYOC", "ONNX Runtime EPs", "ExecuTorch delegates", "QNN"]
+  mat: 3
+
+- id: autotune
+  n: 97
+  sym: Kt
+  name: "Kernel auto-tuning"
+  fam: graph
+  ch: 18_graph_optimization
+  year: 2020
+  ref: "Chen et al., 2018 (AutoTVM); Zheng et al., OSDI 2020 (Ansor)"
+  url: "https://arxiv.org/abs/2006.06762"
+  what: "Search tile sizes, unroll factors, vector widths and stages per shape on the real device, guided by a learned cost model (AutoTVM, Ansor, MetaSchedule; Triton autotune; max-autotune)."
+  data: none
+  cost: 1
+  risk: 0
+  gain: "Matches or beats vendor libraries on uncommon shapes"
+  hw: "Every device"
+  models: [any]
+  targets: [any]
+  goals: [lat, thr]
+  stage: 8
+  with: [fusion, layout]
+  avoid: []
+  tools: ["TVM", "Triton", "torch.compile mode=max-autotune", "TensorRT tactics"]
+  mat: 3
+
+# -------------------------------------------------------------- hardware mapping
+- id: dataflow
+  n: 98
+  sym: Sf
+  name: "Spatial dataflow mapping (folding)"
+  fam: hw
+  ch: 19_dataflow_vs_npu
+  year: 2017
+  ref: "Umuroglu et al., FPGA 2017 (FINN); Duarte et al., 2018 (hls4ml)"
+  url: "https://arxiv.org/abs/1612.07119"
+  what: "Give every layer its own compute engine on the fabric and stream activations between them; choose each layer’s parallelism (PE × SIMD folding) so all stages have the same initiation interval."
+  data: none
+  cost: 1
+  risk: 0
+  gain: "Throughput = clock ÷ slowest stage’s cycles; microsecond latency, no DRAM traffic"
+  hw: "FPGAs, wafer-scale and reconfigurable dataflow chips"
+  models: [cnn, llm]
+  targets: [fpga, asic]
+  goals: [lat, thr, energy]
+  stage: 8
+  with: [arb, bitserial, qat, partition]
+  avoid: []
+  tools: ["FINN", "hls4ml", "Vitis AI (overlay)"]
+  mat: 2
+
+- id: npusched
+  n: 99
+  sym: Np
+  name: "NPU tiling & scheduling (overlay)"
+  fam: hw
+  ch: 19_dataflow_vs_npu
+  year: 2017
+  ref: "Jouppi et al., ISCA 2017 (TPU); Chen et al., ISCA 2016 (Eyeriss)"
+  url: "https://arxiv.org/abs/1704.04760"
+  what: "Time-multiplex one systolic/vector array across layers: tile each layer to on-chip SRAM, choose the stationary operand, double-buffer DMA, and fuse layers to avoid DRAM round-trips."
+  data: none
+  cost: 0
+  risk: 0
+  gain: "Determines whether the NPU runs at 10 % or 80 % of peak"
+  hw: "Mobile/automotive NPUs, TPUs, edge accelerators"
+  models: [any]
+  targets: [mobile, asic, mcu]
+  goals: [lat, energy]
+  stage: 8
+  with: [layout, fusion, memplan, partition]
+  avoid: []
+  tools: ["QNN/Hexagon", "Ethos-U Vela", "Edge TPU compiler", "TVM"]
+  mat: 3
