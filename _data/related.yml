@@ -2,36 +2,36 @@
 #   related:
 #     - { id: langmod-quant, why: "One sentence on what the reader will find there." }
 # Entries with `ch` point to a specific chapter page.
-langmod:          { name: "Language Modelling",     url: "https://karam-nus.github.io/language-modelling/", site: true, about: "From tokens to the frontier: how LLMs are built, trained, compressed and served" }
-langmod-dtypes:   { name: "LM · Data Types & Precision", url: "https://karam-nus.github.io/language-modelling/19_data_types_and_precision.html", site: true, about: "FP32 to FP4 from the LLM side, with ml_dtypes code" }
-langmod-quant:    { name: "LM · Quantization Fundamentals", url: "https://karam-nus.github.io/language-modelling/20_quantization_fundamentals.html", site: true, about: "Affine quantization worked through on transformer tensors" }
-langmod-qtech:    { name: "LM · Quantization Techniques", url: "https://karam-nus.github.io/language-modelling/21_quantization_techniques.html", site: true, about: "GPTQ, AWQ, GGUF, FP8, NVFP4 and producing checkpoints in 2026" }
-langmod-qbench:   { name: "LM · Choosing a Quantization", url: "https://karam-nus.github.io/language-modelling/22_quantization_benchmarks.html", site: true, about: "Benchmarks and a decision guide for LLM quantization" }
-langmod-kd:       { name: "LM · Distillation & QAD", url: "https://karam-nus.github.io/language-modelling/23_knowledge_distillation.html", site: true, about: "Distilling language models, on-policy KD and QAD" }
-langmod-lora:     { name: "LM · PEFT: LoRA & Variants", url: "https://karam-nus.github.io/language-modelling/14_peft_lora_and_variants.html", site: true, about: "LoRA and its descendants for LLM fine-tuning" }
-langmod-kv:       { name: "LM · KV Cache Optimization", url: "https://karam-nus.github.io/language-modelling/18_kv_cache_optimization.html", site: true, about: "Paging, quantizing and evicting the KV cache" }
-langmod-spec:     { name: "LM · Sampling & Speculation", url: "https://karam-nus.github.io/language-modelling/16_inference_and_sampling.html", site: true, about: "Decoding strategies and speculative decoding" }
-langmod-attn:     { name: "LM · GQA, MQA, MLA & Sparse", url: "https://karam-nus.github.io/language-modelling/05_attention_gqa_mqa_mla.html", site: true, about: "Attention variants that shrink the KV cache" }
-langmod-moe:      { name: "LM · Mixture of Experts", url: "https://karam-nus.github.io/language-modelling/33_mixture_of_experts.html", site: true, about: "Routing, load balance and serving MoE models" }
-langmod-gpu:      { name: "LM · GPU Architecture", url: "https://karam-nus.github.io/language-modelling/24_gpu_architecture.html", site: true, about: "SMs, tensor cores, memory hierarchy and the roofline" }
-langmod-cuda:     { name: "LM · CUDA & Kernels", url: "https://karam-nus.github.io/language-modelling/25_cuda_and_kernel_development.html", site: true, about: "Writing and tuning kernels, Triton, FlashAttention" }
-langmod-asic:     { name: "LM · ASICs & Accelerators", url: "https://karam-nus.github.io/language-modelling/27_asics_and_accelerators.html", site: true, about: "TPUs, Trainium, Groq, Cerebras and other accelerators" }
-langmod-serve:    { name: "LM · Serving & Deployment", url: "https://karam-nus.github.io/language-modelling/31_serving_and_deployment.html", site: true, about: "vLLM, SGLang, TensorRT-LLM and the economics of serving" }
-langmod-eval:     { name: "LM · Evaluation & Benchmarks", url: "https://karam-nus.github.io/language-modelling/30_evaluation_and_benchmarks.html", site: true, about: "How to evaluate language models without fooling yourself" }
-langmod-ssm:      { name: "LM · SSMs & Hybrids", url: "https://karam-nus.github.io/language-modelling/34_ssms_and_alternatives.html", site: true, about: "Mamba, linear attention and hybrid architectures" }
-chips:            { name: "Chips 101",              url: "https://karam-nus.github.io/chips/",              site: true,  about: "Transistors to accelerators, memory, interconnects and number formats" }
-quantization:     { name: "Quantization 101",       url: "https://karam-nus.github.io/quantization/",       site: true,  about: "The companion guide to quantization" }
-inference:        { name: "Inference",              url: "https://karam-nus.github.io/inference/",          site: true,  about: "Notes, techniques and recommendations on HPC AI inference" }
-nvidia:           { name: "NVIDIA 101",             url: "https://karam-nus.github.io/nvidia/",             site: true,  about: "The NVIDIA stack" }
-vision:           { name: "Vision",                 url: "https://karam-nus.github.io/vision/",             site: true,  about: "Computer vision with machine learning" }
-models:           { name: "Models",                 url: "https://karam-nus.github.io/models/",             site: true,  about: "Model architectures summarised across generations" }
-evals:            { name: "Evals 101",              url: "https://karam-nus.github.io/evals/",              site: true,  about: "Evaluating models" }
-metrics:          { name: "Metrics 101",            url: "https://karam-nus.github.io/metrics/",            site: true,  about: "The metrics used to measure models" }
-math:             { name: "Math 101",               url: "https://karam-nus.github.io/math/",               site: true,  about: "The mathematics underneath machine learning" }
-pytorch:          { name: "PyTorch Essentials",     url: "https://karam-nus.github.io/pytorch-essentials/", site: true,  about: "PyTorch 101" }
-vectorization:    { name: "Vectorization 101",      url: "https://karam-nus.github.io/vectorization/",      site: true,  about: "Vectorization and SIMD" }
-code:             { name: "ML Coding 101",          url: "https://karam-nus.github.io/code/",               site: true,  about: "Machine-learning coding" }
-weight-analysis:  { name: "Weight Analysis",        url: "https://github.com/karam-nus/weight-analysis",    site: false, about: "Per-channel weight distributions and histograms for models with quantization issues" }
-training:         { name: "Training 101",           url: "https://github.com/karam-nus/training",           site: false, about: "Training models" }
-huggingface:      { name: "Hugging Face 101",       url: "https://github.com/karam-nus/huggingface",        site: false, about: "The Hugging Face ecosystem" }
-networking:       { name: "Networking 101",         url: "https://github.com/karam-nus/networking",         site: false, about: "Networking" }
+langmod:          { name: "Language Modelling",     url: "https://divine-benevolence.github.io/language-modelling/", site: true, about: "From tokens to the frontier: how LLMs are built, trained, compressed and served" }
+langmod-dtypes:   { name: "LM · Data Types & Precision", url: "https://divine-benevolence.github.io/language-modelling/19_data_types_and_precision.html", site: true, about: "FP32 to FP4 from the LLM side, with ml_dtypes code" }
+langmod-quant:    { name: "LM · Quantization Fundamentals", url: "https://divine-benevolence.github.io/language-modelling/20_quantization_fundamentals.html", site: true, about: "Affine quantization worked through on transformer tensors" }
+langmod-qtech:    { name: "LM · Quantization Techniques", url: "https://divine-benevolence.github.io/language-modelling/21_quantization_techniques.html", site: true, about: "GPTQ, AWQ, GGUF, FP8, NVFP4 and producing checkpoints in 2026" }
+langmod-qbench:   { name: "LM · Choosing a Quantization", url: "https://divine-benevolence.github.io/language-modelling/22_quantization_benchmarks.html", site: true, about: "Benchmarks and a decision guide for LLM quantization" }
+langmod-kd:       { name: "LM · Distillation & QAD", url: "https://divine-benevolence.github.io/language-modelling/23_knowledge_distillation.html", site: true, about: "Distilling language models, on-policy KD and QAD" }
+langmod-lora:     { name: "LM · PEFT: LoRA & Variants", url: "https://divine-benevolence.github.io/language-modelling/14_peft_lora_and_variants.html", site: true, about: "LoRA and its descendants for LLM fine-tuning" }
+langmod-kv:       { name: "LM · KV Cache Optimization", url: "https://divine-benevolence.github.io/language-modelling/18_kv_cache_optimization.html", site: true, about: "Paging, quantizing and evicting the KV cache" }
+langmod-spec:     { name: "LM · Sampling & Speculation", url: "https://divine-benevolence.github.io/language-modelling/16_inference_and_sampling.html", site: true, about: "Decoding strategies and speculative decoding" }
+langmod-attn:     { name: "LM · GQA, MQA, MLA & Sparse", url: "https://divine-benevolence.github.io/language-modelling/05_attention_gqa_mqa_mla.html", site: true, about: "Attention variants that shrink the KV cache" }
+langmod-moe:      { name: "LM · Mixture of Experts", url: "https://divine-benevolence.github.io/language-modelling/33_mixture_of_experts.html", site: true, about: "Routing, load balance and serving MoE models" }
+langmod-gpu:      { name: "LM · GPU Architecture", url: "https://divine-benevolence.github.io/language-modelling/24_gpu_architecture.html", site: true, about: "SMs, tensor cores, memory hierarchy and the roofline" }
+langmod-cuda:     { name: "LM · CUDA & Kernels", url: "https://divine-benevolence.github.io/language-modelling/25_cuda_and_kernel_development.html", site: true, about: "Writing and tuning kernels, Triton, FlashAttention" }
+langmod-asic:     { name: "LM · ASICs & Accelerators", url: "https://divine-benevolence.github.io/language-modelling/27_asics_and_accelerators.html", site: true, about: "TPUs, Trainium, Groq, Cerebras and other accelerators" }
+langmod-serve:    { name: "LM · Serving & Deployment", url: "https://divine-benevolence.github.io/language-modelling/31_serving_and_deployment.html", site: true, about: "vLLM, SGLang, TensorRT-LLM and the economics of serving" }
+langmod-eval:     { name: "LM · Evaluation & Benchmarks", url: "https://divine-benevolence.github.io/language-modelling/30_evaluation_and_benchmarks.html", site: true, about: "How to evaluate language models without fooling yourself" }
+langmod-ssm:      { name: "LM · SSMs & Hybrids", url: "https://divine-benevolence.github.io/language-modelling/34_ssms_and_alternatives.html", site: true, about: "Mamba, linear attention and hybrid architectures" }
+chips:            { name: "Chips 101",              url: "https://divine-benevolence.github.io/chips/",              site: true,  about: "Transistors to accelerators, memory, interconnects and number formats" }
+quantization:     { name: "Quantization 101",       url: "https://divine-benevolence.github.io/quantization/",       site: true,  about: "The companion guide to quantization" }
+inference:        { name: "Inference",              url: "https://divine-benevolence.github.io/inference/",          site: true,  about: "Notes, techniques and recommendations on HPC AI inference" }
+nvidia:           { name: "NVIDIA 101",             url: "https://divine-benevolence.github.io/nvidia/",             site: true,  about: "The NVIDIA stack" }
+vision:           { name: "Vision",                 url: "https://divine-benevolence.github.io/vision/",             site: true,  about: "Computer vision with machine learning" }
+models:           { name: "Models",                 url: "https://divine-benevolence.github.io/models/",             site: true,  about: "Model architectures summarised across generations" }
+evals:            { name: "Evals 101",              url: "https://divine-benevolence.github.io/evals/",              site: true,  about: "Evaluating models" }
+metrics:          { name: "Metrics 101",            url: "https://divine-benevolence.github.io/metrics/",            site: true,  about: "The metrics used to measure models" }
+math:             { name: "Math 101",               url: "https://divine-benevolence.github.io/math/",               site: true,  about: "The mathematics underneath machine learning" }
+pytorch:          { name: "PyTorch Essentials",     url: "https://divine-benevolence.github.io/pytorch-essentials/", site: true,  about: "PyTorch 101" }
+vectorization:    { name: "Vectorization 101",      url: "https://divine-benevolence.github.io/vectorization/",      site: true,  about: "Vectorization and SIMD" }
+code:             { name: "ML Coding 101",          url: "https://divine-benevolence.github.io/code/",               site: true,  about: "Machine-learning coding" }
+weight-analysis:  { name: "Weight Analysis",        url: "https://github.com/divine-benevolence/weight-analysis",    site: false, about: "Per-channel weight distributions and histograms for models with quantization issues" }
+training:         { name: "Training 101",           url: "https://github.com/divine-benevolence/training",           site: false, about: "Training models" }
+huggingface:      { name: "Hugging Face 101",       url: "https://github.com/divine-benevolence/huggingface",        site: false, about: "The Hugging Face ecosystem" }
+networking:       { name: "Networking 101",         url: "https://github.com/divine-benevolence/networking",         site: false, about: "Networking" }

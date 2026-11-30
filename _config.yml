@@ -2,7 +2,7 @@ title: "Model Optimization — The Field Atlas"
 short_title: "Model Optimization"
 description: "99 techniques for making neural networks smaller, faster and cheaper — number formats, calibration, PTQ, QAT, distillation, sparsity, pruning, low-rank, compact architectures, compilers and hardware — each explained, drawn as pseudocode, coded, and placed in a stack. Edition of November 2026."
 baseurl: "/model-optimization"
-url: "https://karam-nus.github.io"
+url: "https://divine-benevolence.github.io"
 updated: "November 2026"
 edition: "November 2026"
 
