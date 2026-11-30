@@ -167,7 +167,7 @@ keep layer(s) (4,) in FP -> final output SQNR  52.7 dB
 keep layer(s) (3,) in FP -> final output SQNR  49.1 dB
 ```
 
-The sweep points straight at layer 4: its output SQNR collapses by more than 13 dB, every later layer inherits the damage, keeping layer 4 in FP restores the final output, and keeping its neighbour (layer 3) in FP does nothing. From there, the fix follows from *why* it is sensitive — here, outlier input channels under a static per-tensor activation scale, which per-token scales, smoothing, rotation or a higher-precision fallback would each address. Per-channel histograms of the offending tensor (the [weight-analysis](https://github.com/karam-nus/weight-analysis) repository has plotting tools for exactly this) usually make the cause obvious.
+The sweep points straight at layer 4: its output SQNR collapses by more than 13 dB, every later layer inherits the damage, keeping layer 4 in FP restores the final output, and keeping its neighbour (layer 3) in FP does nothing. From there, the fix follows from *why* it is sensitive — here, outlier input channels under a static per-tensor activation scale, which per-token scales, smoothing, rotation or a higher-precision fallback would each address. Per-channel histograms of the offending tensor (the [weight-analysis](https://github.com/divine-benevolence/weight-analysis) repository has plotting tools for exactly this) usually make the cause obvious.
 
 ## Symptom → cause → fix
 
