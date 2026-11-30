@@ -1,7 +1,7 @@
 ---
 title: "Home"
 description: "99 techniques for making neural networks smaller, faster and cheaper — each explained, drawn as pseudocode, coded, and placed in a stack. Number formats to NVFP4, GPTQ to QAD, 2:4 sparsity to dataflow hardware. Edition of November 2026."
-website: https://karam-nus.github.io/model-optimization/
+website: https://divine-benevolence.github.io/model-optimization/
 ---
 
 # Model Optimization — The Field Atlas
@@ -85,7 +85,7 @@ website: https://karam-nus.github.io/model-optimization/
 
 ```python
 import json, urllib.request
-url = "https://karam-nus.github.io/model-optimization/assets/data/techniques.json"
+url = "https://divine-benevolence.github.io/model-optimization/assets/data/techniques.json"
 cat = json.load(urllib.request.urlopen(url))
 # techniques that need no data and run on a mobile NPU, in pipeline order
 pick = [t for t in cat["techniques"]

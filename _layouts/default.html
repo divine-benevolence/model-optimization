@@ -65,9 +65,9 @@
     <div class="bar-addr" aria-hidden="true">{% if is_chapter %}{% assign hi = num | divided_by: 16 %}{% assign lo = num | modulo: 16 %}<span class="ba-hex">0x{{ hexd | slice: hi }}{{ hexd | slice: lo }}</span>{% else %}<span class="ba-hex">{{ page_n }}</span>{% endif %}<span class="ba-t">{{ page_nav_title | default: page.title }}</span></div>
     {%- endunless %}
     <div class="bar-tools">
-      <a class="bar-home" href="https://karam-nus.github.io/" rel="noopener" title="All guides at karam-nus.github.io">
+      <a class="bar-home" href="https://divine-benevolence.github.io/" rel="noopener" title="All guides at divine-benevolence.github.io">
         <svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><path d="M4 11.5 12 5l8 6.5M6.5 10v9h4.2v-5h2.6v5h4.2v-9" stroke="currentColor" stroke-width="1.6" fill="none" stroke-linejoin="round" stroke-linecap="round"/></svg>
-        <span class="bh-t">karam-nus<span class="bh-dim">.github.io</span></span>
+        <span class="bh-t">divine-benevolence<span class="bh-dim">.github.io</span></span>
       </a>
       <button class="bar-btn search-btn" id="searchOpen" aria-label="Search (press / or Ctrl+K)">
         <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><circle cx="11" cy="11" r="6.5" stroke="currentColor" stroke-width="1.7" fill="none"/><path d="M16 16l4.5 4.5" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>
@@ -145,7 +145,7 @@
     <div class="rf-foot">
       <div class="rf-word" id="rfWord" title="One cell per chapter: filled when read" aria-hidden="true"></div>
       <div class="rf-stat"><span id="rfCount">0/22 read</span><button class="btn-reset" id="rfReset" type="button">Reset progress</button></div>
-      <a class="rf-gh" href="https://github.com/karam-nus/model-optimization" rel="noopener">Source on GitHub ↗</a>
+      <a class="rf-gh" href="https://github.com/divine-benevolence/model-optimization" rel="noopener">Source on GitHub ↗</a>
     </div>
   </nav>
   <div class="scrim" id="scrim" hidden></div>
@@ -200,7 +200,7 @@
     {%- endif %}
 
     <footer class="colophon">
-      <p><strong>{{ site.title }}</strong> · Edition of {{ site.edition }} · <a href="https://github.com/karam-nus/model-optimization" rel="noopener">GitHub</a> · <a href="{{ '/llms.txt' | relative_url }}">llms.txt</a> · <a href="{{ '/assets/data/techniques.json' | relative_url }}">techniques.json</a> · <a href="https://karam-nus.github.io/" rel="noopener">More guides at karam-nus.github.io ↗</a></p>
+      <p><strong>{{ site.title }}</strong> · Edition of {{ site.edition }} · <a href="https://github.com/divine-benevolence/model-optimization" rel="noopener">GitHub</a> · <a href="{{ '/llms.txt' | relative_url }}">llms.txt</a> · <a href="{{ '/assets/data/techniques.json' | relative_url }}">techniques.json</a> · <a href="https://divine-benevolence.github.io/" rel="noopener">More guides at divine-benevolence.github.io ↗</a></p>
       <p class="colo-type">Set in Literata, Schibsted Grotesk &amp; Geist Mono. Code is run before it is printed; numbers carry a date and a source. Corrections welcome as issues or pull requests.</p>
     </footer>
   </main>
