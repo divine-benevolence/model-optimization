@@ -46,7 +46,7 @@ website: https://divine-benevolence.github.io/model-optimization/
 </div>
 
 <div class="hs">
-<div class="hs-head"><h2 id="the-course">The course</h2><p>four cells per chapter fill as you read · reset from the contents or the Aa menu</p></div>
+<div class="hs-head"><h2 id="the-course">The course</h2><p>four cells per chapter fill as you read · reset from the contents or the appearance menu</p></div>
 <div class="curr">
 {%- assign hexd = "0123456789ABCDEF" -%}{%- assign open = false -%}
 {%- for item in site.navigation -%}
