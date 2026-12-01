@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en" data-theme="sepia" data-accent="terracotta" data-code="auto" data-size="m" data-prose="serif">
+<html lang="en" data-theme="sepia" data-accent="auto" data-code="auto" data-size="m" data-prose="serif">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -15,7 +15,7 @@
     (function () {
       var d = document.documentElement, p = {};
       try { p = JSON.parse(localStorage.getItem('mo-prefs') || '{}') || {}; } catch (e) {}
-      var ok = { theme: ['light', 'sepia', 'dark'], accent: ['terracotta', 'indigo', 'teal', 'moss', 'plum', 'ochre', 'graphite'],
+      var ok = { theme: ['light', 'sepia', 'dark', 'blueprint', 'phosphor', 'amber', 'solder', 'neon'], accent: ['auto', 'terracotta', 'indigo', 'teal', 'moss', 'plum', 'ochre', 'graphite'],
                  code: ['auto', 'parchment', 'porcelain', 'solarized', 'nord', 'gruvbox', 'midnight', 'monokai'], size: ['s', 'm', 'l'], prose: ['serif', 'sans'] };
       for (var k in ok) if (p[k] && ok[k].indexOf(p[k]) !== -1) d.setAttribute('data-' + k, p[k]);
     })();
@@ -73,8 +73,8 @@
         <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><circle cx="11" cy="11" r="6.5" stroke="currentColor" stroke-width="1.7" fill="none"/><path d="M16 16l4.5 4.5" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>
         <span class="sb-t">Search</span><kbd>/</kbd>
       </button>
-      <button class="bar-btn prefs-btn" id="prefsOpen" aria-label="Reading preferences: theme, accent, code theme, text size, progress" aria-controls="prefs" aria-expanded="false">
-        <span class="pb-aa" aria-hidden="true">Aa</span>
+      <button class="bar-btn prefs-btn" id="prefsOpen" title="Appearance" aria-label="Reading preferences: theme, accent, code theme, text size, progress" aria-controls="prefs" aria-expanded="false">
+        <svg class="palette-ic" viewBox="0 0 24 24" width="19" height="19" aria-hidden="true"><path class="pi-body" d="M12 3.2c-5 0-9 3.7-9 8.4 0 4.3 3.4 7.9 7.7 8.2 1.4.1 2.2-.8 2.2-1.8 0-.6-.3-1-.6-1.4-.3-.4-.5-.8-.5-1.3 0-1 .8-1.7 1.8-1.7h2.2c2.9 0 5.2-2.2 5.2-5 0-3.9-4-7.4-9-7.4z"/><circle class="pi-d1" cx="7.6" cy="11.3" r="1.45"/><circle class="pi-d2" cx="10.2" cy="7.4" r="1.45"/><circle class="pi-d3" cx="14.6" cy="7.2" r="1.45"/><circle class="pi-d4" cx="17.4" cy="10.6" r="1.45"/></svg>
       </button>
     </div>
     <div class="qprog" id="qprog" aria-hidden="true" title="Reading progress, quantized to 4 bits (16 levels)"></div>
@@ -83,15 +83,12 @@
   <div class="prefs" id="prefs" role="dialog" aria-label="Reading preferences" hidden>
     <div class="pf-row">
       <span class="pf-k">Theme</span>
-      <div class="seg" role="radiogroup" aria-label="Theme" data-pref="theme">
-        <button role="radio" data-v="light"><i class="sw sw-light"></i>Light</button>
-        <button role="radio" data-v="sepia"><i class="sw sw-sepia"></i>Sepia</button>
-        <button role="radio" data-v="dark"><i class="sw sw-dark"></i>Dark</button>
-      </div>
+      <div class="themegrid" role="radiogroup" aria-label="Theme" data-pref="theme"></div>
     </div>
     <div class="pf-row">
       <span class="pf-k">Accent</span>
       <div class="swatches" role="radiogroup" aria-label="Accent colour" data-pref="accent">
+        <button role="radio" data-v="auto" title="Auto: the theme’s own accent" aria-label="Auto"></button>
         <button role="radio" data-v="terracotta" title="Terracotta" aria-label="Terracotta"></button>
         <button role="radio" data-v="indigo" title="Indigo" aria-label="Indigo"></button>
         <button role="radio" data-v="teal" title="Teal" aria-label="Teal"></button>

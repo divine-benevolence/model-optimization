@@ -32,9 +32,9 @@
     { v: 'midnight', name: 'Midnight', bg: '#1E2127', fg: '#ABB2BF', k: '#C678DD', s: '#98C379', c: '#6B7280' },
     { v: 'monokai', name: 'Monokai', bg: '#272822', fg: '#F8F8F2', k: '#F92672', s: '#E6DB74', c: '#8F8A70' }
   ];
-  var DEFAULTS = { theme: 'sepia', accent: 'terracotta', code: 'auto', size: 'm', prose: 'serif' };
+  var DEFAULTS = { theme: 'sepia', accent: 'auto', code: 'auto', size: 'm', prose: 'serif' };
   var prefs = Object.assign({}, DEFAULTS, store.get('mo-prefs', {}));
-  var THEME_COLOR = { sepia: '#F3EDE2', light: '#FBFAF7', dark: '#1A1917' };
+  var THEME_COLOR = { sepia: '#F3EDE2', light: '#FBFAF7', dark: '#1A1917', blueprint: '#0E2A4C', phosphor: '#07120A', amber: '#140C03', solder: '#0B2A21', neon: '#0D0720' };
   function applyPrefs() {
     Object.keys(DEFAULTS).forEach(function (k) { doc.setAttribute('data-' + k, prefs[k]); });
     var m = $('meta[name="theme-color"]'); if (m) m.setAttribute('content', THEME_COLOR[prefs.theme] || THEME_COLOR.sepia);
@@ -47,6 +47,24 @@
   function setPref(k, v) { prefs[k] = v; store.set('mo-prefs', prefs); applyPrefs(); }
   window.MOUI.setPref = setPref;
 
+  var THEMES = [
+    { v: 'light', name: 'Light', bg: '#FBFAF7', ink: '#1C1D20', acc: '#A94B29' },
+    { v: 'sepia', name: 'Sepia', bg: '#F3EDE2', ink: '#29241E', acc: '#A94B29' },
+    { v: 'dark', name: 'Dark', bg: '#1A1917', ink: '#ECE7DE', acc: '#E8906B' },
+    { v: 'blueprint', name: 'Blueprint', bg: '#0E2A4C', ink: '#EEF4FF', acc: '#FFD27A', fx: 'linear-gradient(rgba(150,190,255,.35) 1px, transparent 1px), linear-gradient(90deg, rgba(150,190,255,.35) 1px, transparent 1px)', fxs: '5px 5px' },
+    { v: 'phosphor', name: 'Phosphor', bg: '#07120A', ink: '#C9F5D0', acc: '#4DFF88', fx: 'repeating-linear-gradient(0deg, rgba(0,0,0,.35) 0, rgba(0,0,0,.35) 1px, transparent 1px, transparent 3px)', fxs: 'auto' },
+    { v: 'amber', name: 'Amber', bg: '#140C03', ink: '#FFE2A8', acc: '#FFB000', fx: 'repeating-linear-gradient(0deg, rgba(0,0,0,.35) 0, rgba(0,0,0,.35) 1px, transparent 1px, transparent 3px)', fxs: 'auto' },
+    { v: 'solder', name: 'Solder', bg: '#0B2A21', ink: '#F0ECDC', acc: '#E3B341', fx: 'radial-gradient(circle at center, rgba(227,179,65,.55) 1px, transparent 1.4px)', fxs: '5px 5px' },
+    { v: 'neon', name: 'Neon', bg: '#0D0720', ink: '#F5ECFF', acc: '#FF5FA8', fx: 'radial-gradient(40px 24px at 15% 0%, rgba(255,95,168,.55), transparent 70%), radial-gradient(40px 24px at 100% 0%, rgba(61,235,208,.4), transparent 70%)', fxs: 'auto' }
+  ];
+  var thBox = $('.themegrid');
+  if (thBox) THEMES.forEach(function (t) {
+    var b = document.createElement('button'); b.type = 'button'; b.className = 'th-opt'; b.setAttribute('role', 'radio'); b.setAttribute('data-v', t.v);
+    b.style.setProperty('--pb', t.bg); b.style.setProperty('--pi', t.ink); b.style.setProperty('--pa', t.acc);
+    if (t.fx) { b.style.setProperty('--pfx', t.fx); b.style.setProperty('--pfs', t.fxs || 'auto'); }
+    b.innerHTML = '<span class="th-pv"><i></i><i></i><b></b></span><span class="th-n">' + t.name + '</span>';
+    thBox.appendChild(b);
+  });
   var ctBox = $('.codethemes');
   if (ctBox) CODE_THEMES.forEach(function (t) {
     var b = document.createElement('button'); b.type = 'button'; b.className = 'ct-opt'; b.setAttribute('role', 'radio'); b.setAttribute('data-v', t.v);

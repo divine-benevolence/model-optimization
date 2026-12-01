@@ -74,10 +74,10 @@ No inline `style=""` in content. Raw HTML blocks must not contain blank lines. U
 
 A quiet technical atlas in which everything that measures is quantized:
 
-- **Themes:** sepia (default), light, dark; tokens on `:root[data-theme]`. **Accents:** seven, each with a paper-safe and a night-safe value (WCAG ≥ 4.5). **Code themes:** eight, selectable from the Aa menu or any code block’s theme menu. **Text:** three sizes, serif or sans prose. All stored in `localStorage['mo-prefs']`.
+- **Themes:** eight — sepia (default), light, dark, blueprint (cyanotype with a drafting grid), phosphor (green CRT with scanlines), amber (warm terminal), solder (PCB green with gold pads) and neon (synthwave glow); tokens on `:root[data-theme]`, background effects via `--bgfx`. **Accents:** seven fixed ones, each with a paper-safe and a night-safe value (WCAG ≥ 4.5), plus **Auto** (the default), which takes the theme’s own signature accent (`--theme-acc-d`). **Appearance menu:** opened from an icon-only paint-palette button (never “Aa”, no text label); themes are picked from a grid of miniatures. **Code themes:** eight, selectable from the appearance menu or any code block’s theme menu. **Text:** three sizes, serif or sans prose. All stored in `localStorage['mo-prefs']`.
 - **Type:** Literata (prose), Schibsted Grotesk (headings, UI), Geist Mono (code, labels).
 - **Signature pieces:** chapter numbers as 8-bit fields; section numbers with their 8-bit index; a 16-level quantized reading-progress bar; the contents as a register file with a 4-cell meter per chapter, a cell per chapter in the progress word and a two-step **Reset progress**; spec-card ratings as 4-cell meters; algorithm plates with step-through notes; sidenotes in the margin column.
-- **Read tracking:** a section counts as read when its end scrolls into view; a chapter is read when all its sections are (or via “Mark chapter as read”). Stored in `localStorage['mo-progress']`; reset from the contents footer or the Aa menu.
+- **Read tracking:** a section counts as read when its end scrolls into view; a chapter is read when all its sections are (or via “Mark chapter as read”). Stored in `localStorage['mo-progress']`; reset from the contents footer or the appearance menu.
 
 ## Checks before pushing
 
