@@ -32,6 +32,8 @@ pytorch:          { name: "PyTorch Essentials",     url: "https://divine-benevol
 vectorization:    { name: "Vectorization 101",      url: "https://divine-benevolence.github.io/vectorization/",      site: true,  about: "Vectorization and SIMD" }
 code:             { name: "ML Coding 101",          url: "https://divine-benevolence.github.io/code/",               site: true,  about: "Machine-learning coding" }
 weight-analysis:  { name: "Weight Analysis",        url: "https://github.com/divine-benevolence/weight-analysis",    site: false, about: "Per-channel weight distributions and histograms for models with quantization issues" }
-training:         { name: "Training 101",           url: "https://github.com/divine-benevolence/training",           site: false, about: "Training models" }
+training:         { name: "Training 101",           url: "https://divine-benevolence.github.io/training/",           site: true,  about: "How networks are trained, from one GPU to thousands: the loop, parallelism, LLM post-training, QAT and QAD" }
+training-qat:     { name: "Training · Quantization-Aware Training", url: "https://divine-benevolence.github.io/training/32_quantization_aware_training.html", site: true, about: "QAT from the training side: the STE run, LSQ, BN folding and LLM QAT" }
+training-kd:      { name: "Training · Distillation for LLMs", url: "https://divine-benevolence.github.io/training/31_distillation_for_llms.html", site: true, about: "Soft targets and T², forward vs reverse KL and on-policy distillation, run in code" }
 huggingface:      { name: "Hugging Face 101",       url: "https://github.com/divine-benevolence/huggingface",        site: false, about: "The Hugging Face ecosystem" }
 networking:       { name: "Networking 101",         url: "https://github.com/divine-benevolence/networking",         site: false, about: "Networking" }
