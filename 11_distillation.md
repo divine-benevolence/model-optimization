@@ -5,7 +5,7 @@ techniques: [kdlogit, kdfeat, kdrel, at, selfkd, dml, dfkd, seqkd, qad]
 related:
   - { id: langmod-kd, why: "Distilling language models end to end, including reasoning models." }
   - { id: langmod-qtech, why: "Where QAD sits in the 2026 NVFP4 checkpoint pipeline." }
-  - { id: training, why: "The training loops that distillation losses plug into." }
+  - { id: training-kd, why: "The training loops that distillation losses plug into." }
 ---
 
 [← Back to Contents](./README.md)

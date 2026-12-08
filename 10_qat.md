@@ -3,7 +3,7 @@ title: "Quantization-Aware Training"
 description: "Training with the quantizer in the loop: fake-quant and the straight-through estimator, BatchNorm folding during QAT, learned step sizes (LSQ, LSQ+) and clipping (PACT), QAT for LLMs (LLM-QAT, EfficientQAT, ParetoQ), ternary models trained from scratch (BitNet b1.58), and FP8/FP4 low-precision training."
 techniques: [qat, lsq, pact, llmqat, paretoq, bitnet, lptrain]
 related:
-  - { id: training, why: "The training loops QAT plugs into." }
+  - { id: training-qat, why: "The training loops QAT plugs into." }
   - { id: langmod-kd, why: "QAD — QAT with a distillation loss — for LLMs." }
   - { id: pytorch, why: "Custom autograd functions and module hooks used here." }
 ---
