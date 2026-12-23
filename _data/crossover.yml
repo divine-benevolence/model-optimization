@@ -5,13 +5,47 @@ labels:
   w4-rtn-mse-bc: "W4 nearest rounding, MSE scale + bias correction"
   w4-awq: "W4 AWQ"
   w4-gptq: "W4 GPTQ"
-  fp32: "FP32"
   w4-awq-bc: "W4 AWQ + bias correction"
   w4-gptq-bc: "W4 GPTQ + bias correction"
   w4-gptq-bn: "W4 GPTQ + BatchNorm re-estimation"
   w3-rtn-absmax: "W3 nearest rounding, absmax scale"
   w3-rtn-mse: "W3 nearest rounding, MSE scale"
   w3-rtn-mse-bc: "W3 nearest rounding, MSE scale + bias correction"
+  fp32-bn: "FP32 + BatchNorm re-estimation"
+  w3-awq: "W3 AWQ"
+  w3-awq-bc: "W3 AWQ + bias correction"
+  w3-gptq: "W3 GPTQ"
+  w3-gptq-bc: "W3 GPTQ + bias correction"
+  w3-gptq-bn: "W3 GPTQ + BatchNorm re-estimation"
+  w2-rtn-absmax: "W2 nearest rounding, absmax scale"
+  w2-rtn-mse: "W2 nearest rounding, MSE scale"
+  w2-rtn-mse-bc: "W2 nearest rounding, MSE scale + bias correction"
+  w2-awq: "W2 AWQ"
+  w2-awq-bc: "W2 AWQ + bias correction"
+  w2-gptq: "W2 GPTQ"
+  w2-gptq-bc: "W2 GPTQ + bias correction"
+  w2-gptq-bn: "W2 GPTQ + BatchNorm re-estimation"
+  w8a8-int8: "W8A8 INT8"
+  w4a8-gptq: "W4A8 GPTQ"
+  a4-static: "A4 static"
+  a4-smoothquant: "A4 + SmoothQuant"
+  a4-nvfp4-style: "A4 NVFP4-style"
+  fp32: "FP32"
+  a4-hadamard: "A4 + Hadamard"
+  w4a4-int4-gptq: "W4A4 INT4 GPTQ"
+  w4a4-nvfp4-style: "W4A4 NVFP4-style"
+  s50-magnitude: "50 % sparse, magnitude"
+  s50-wanda: "50 % sparse, Wanda"
+  s50-sparsegpt: "50 % sparse, SparseGPT"
+  s50-sparsegpt-bn: "50 % sparse, SparseGPT + BatchNorm re-estimation"
+  s50-magnitude-bn: "50 % sparse, magnitude + BatchNorm re-estimation"
+  s70-magnitude: "70 % sparse, magnitude"
+  s70-wanda: "70 % sparse, Wanda"
+  s70-sparsegpt: "70 % sparse, SparseGPT"
+  s70-sparsegpt-bn: "70 % sparse, SparseGPT + BatchNorm re-estimation"
+  s70-magnitude-bn: "70 % sparse, magnitude + BatchNorm re-estimation"
+  w4-adaround-bc: "W4 AdaRound + bias correction"
+  w3-adaround-bc: "W3 AdaRound + bias correction"
 resnet18:
   name: "ResNet-18"
   images: 1000
@@ -24,13 +58,47 @@ resnet18:
     w4-rtn-mse-bc: { top1: 70.3, agree: 79.5, kl: 0.388 }
     w4-awq: { top1: 38.2, agree: 41.6, kl: 2.252 }
     w4-gptq: { top1: 77.0, agree: 91.8, kl: 0.057 }
-    fp32: { top1: 77.3 }
     w4-awq-bc: { top1: 70.8, agree: 80.6, kl: 0.352 }
     w4-gptq-bc: { top1: 77.0, agree: 91.8, kl: 0.056 }
     w4-gptq-bn: { top1: 62.9, agree: 73.3, kl: 0.664 }
     w3-rtn-absmax: { top1: 0.2, agree: 0.2, kl: 8.639 }
     w3-rtn-mse: { top1: 0.4, agree: 0.6, kl: 7.86 }
     w3-rtn-mse-bc: { top1: 36.8, agree: 40.6, kl: 2.366 }
+    fp32-bn: { top1: 64.0, agree: 75.2, kl: 0.635 }
+    w3-awq: { top1: 1.1, agree: 1.5, kl: 8.222 }
+    w3-awq-bc: { top1: 35.2, agree: 38.7, kl: 2.432 }
+    w3-gptq: { top1: 73.5, agree: 82.9, kl: 0.243 }
+    w3-gptq-bc: { top1: 74.4, agree: 84.2, kl: 0.228 }
+    w3-gptq-bn: { top1: 61.5, agree: 70.5, kl: 0.829 }
+    w2-rtn-absmax: { top1: 0.0, agree: 0.1, kl: 52.415 }
+    w2-rtn-mse: { top1: 0.0, agree: 0.0, kl: 8.301 }
+    w2-rtn-mse-bc: { top1: 0.6, agree: 1.1, kl: 5.423 }
+    w2-awq: { top1: 0.0, agree: 0.1, kl: 10.808 }
+    w2-awq-bc: { top1: 0.7, agree: 1.1, kl: 5.583 }
+    w2-gptq: { top1: 61.3, agree: 66.6, kl: 0.965 }
+    w2-gptq-bc: { top1: 63.5, agree: 68.7, kl: 0.896 }
+    w2-gptq-bn: { top1: 49.5, agree: 55.2, kl: 1.776 }
+    w8a8-int8: { top1: 76.9, agree: 97.4, kl: 0.004 }
+    w4a8-gptq: { top1: 77.4, agree: 91.3, kl: 0.058 }
+    a4-static: { top1: 74.0, agree: 88.2, kl: 0.146 }
+    a4-smoothquant: { top1: 69.9, agree: 83.6, kl: 0.257 }
+    a4-nvfp4-style: { top1: 75.5, agree: 90.6, kl: 0.074 }
+    fp32: { top1: 77.3 }
+    a4-hadamard: { top1: 72.1, agree: 83.4, kl: 0.256 }
+    w4a4-int4-gptq: { top1: 73.8, agree: 85.2, kl: 0.198 }
+    w4a4-nvfp4-style: { top1: 73.4, agree: 86.6, kl: 0.113 }
+    s50-magnitude: { top1: 54.8, agree: 57.2, kl: 1.309 }
+    s50-wanda: { top1: 70.7, agree: 75.9, kl: 0.457 }
+    s50-sparsegpt: { top1: 77.5, agree: 90.1, kl: 0.068 }
+    s50-sparsegpt-bn: { top1: 64.1, agree: 73.9, kl: 0.667 }
+    s50-magnitude-bn: { top1: 59.7, agree: 69.0, kl: 0.918 }
+    s70-magnitude: { top1: 0.9, agree: 1.2, kl: 6.911 }
+    s70-wanda: { top1: 13.8, agree: 14.3, kl: 6.134 }
+    s70-sparsegpt: { top1: 73.7, agree: 78.7, kl: 0.395 }
+    s70-sparsegpt-bn: { top1: 63.3, agree: 71.1, kl: 0.926 }
+    s70-magnitude-bn: { top1: 47.3, agree: 54.1, kl: 1.559 }
+    w4-adaround-bc: { top1: 73.5, agree: 82.9, kl: 0.262 }
+    w3-adaround-bc: { top1: 71.0, agree: 75.3, kl: 0.518 }
 mobilenetv2:
   name: "MobileNetV2"
   images: 1000
@@ -43,10 +111,42 @@ mobilenetv2:
     w4-rtn-mse-bc: { top1: 69.1, agree: 78.0, kl: 0.388 }
     w4-awq: { top1: 20.7, agree: 24.1, kl: 3.121 }
     w4-gptq: { top1: 75.3, agree: 83.8, kl: 0.158 }
-    fp32: { top1: 79.6 }
     w4-awq-bc: { top1: 68.7, agree: 77.8, kl: 0.361 }
     w4-gptq-bc: { top1: 75.6, agree: 87.6, kl: 0.124 }
     w4-gptq-bn: { top1: 55.8, agree: 63.0, kl: 1.065 }
     w3-rtn-absmax: { top1: 0.0, agree: 0.0, kl: 8.257 }
     w3-rtn-mse: { top1: 0.0, agree: 0.0, kl: 6.177 }
     w3-rtn-mse-bc: { top1: 18.1, agree: 18.4, kl: 3.688 }
+    fp32-bn: { top1: 60.3, agree: 68.0, kl: 0.844 }
+    w3-awq: { top1: 0.0, agree: 0.0, kl: 6.084 }
+    w3-awq-bc: { top1: 19.6, agree: 20.6, kl: 3.422 }
+    w3-gptq: { top1: 50.5, agree: 53.0, kl: 1.446 }
+    w3-gptq-bc: { top1: 59.7, agree: 64.7, kl: 0.882 }
+    w3-gptq-bn: { top1: 48.3, agree: 52.2, kl: 1.593 }
+    w2-rtn-absmax: { top1: 0.0, agree: 0.4, kl: 19.067 }
+    w2-rtn-mse: { top1: 0.0, agree: 0.0, kl: 18.22 }
+    w2-rtn-mse-bc: { top1: 0.0, agree: 0.0, kl: 5.273 }
+    w2-awq: { top1: 0.0, agree: 0.0, kl: 11.361 }
+    w2-awq-bc: { top1: 0.0, agree: 0.1, kl: 5.252 }
+    w2-gptq: { top1: 0.0, agree: 0.1, kl: 5.314 }
+    w2-gptq-bc: { top1: 0.5, agree: 0.9, kl: 5.053 }
+    w2-gptq-bn: { top1: 17.1, agree: 17.7, kl: 3.703 }
+    w8a8-int8: { top1: 80.0, agree: 98.6, kl: 0.003 }
+    w4a8-gptq: { top1: 75.7, agree: 87.1, kl: 0.128 }
+    a4-static: { top1: 72.1, agree: 81.4, kl: 0.241 }
+    a4-smoothquant: { top1: 71.7, agree: 80.7, kl: 0.313 }
+    fp32: { top1: 79.6 }
+    a4-hadamard: { top1: 42.7, agree: 43.9, kl: 1.539 }
+    a4-nvfp4-style: { top1: 64.1, agree: 69.3, kl: 0.616 }
+    w4a4-int4-gptq: { top1: 67.3, agree: 77.1, kl: 0.421 }
+    w4a4-nvfp4-style: { top1: 52.5, agree: 54.4, kl: 1.222 }
+    s50-magnitude: { top1: 0.0, agree: 0.0, kl: 6.289 }
+    s50-wanda: { top1: 0.0, agree: 0.0, kl: 5.768 }
+    s50-sparsegpt: { top1: 19.5, agree: 21.3, kl: 3.212 }
+    s50-sparsegpt-bn: { top1: 45.2, agree: 48.6, kl: 2.203 }
+    s50-magnitude-bn: { top1: 32.4, agree: 34.4, kl: 2.791 }
+    s70-magnitude: { top1: 0.0, agree: 0.0, kl: 5.758 }
+    s70-wanda: { top1: 0.0, agree: 0.0, kl: 5.364 }
+    s70-sparsegpt: { top1: 0.0, agree: 0.0, kl: 5.3 }
+    s70-sparsegpt-bn: { top1: 5.8, agree: 5.7, kl: 4.647 }
+    s70-magnitude-bn: { top1: 2.0, agree: 2.2, kl: 4.735 }

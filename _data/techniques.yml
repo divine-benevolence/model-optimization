@@ -585,7 +585,7 @@
   design: "W4A16 and W3A16 (INT4/INT3 weights, FP16 activations)"
   also: "W8A8, W4A8, W2, FP8, NVFP4 and GGUF grids. The solver only needs a rounding function and layer inputs, so activations can be quantized separately"
   dt: [w4a16, w3, w4a8, w8a8, fp8, fp4]
-  cross: "**On CNNs:** works well. Unfold each convolution into a linear layer over its receptive field and run the same solver per group. In our runs it was the best 4-bit weight method on ResNets; see “GPTQ on convolutions” below and Chapter 23. Sony MCT’s “GPTQ” is a different, gradient-based method."
+  cross: "**On CNNs:** works well. Unfold each convolution into a linear layer over its receptive field and run the same solver per group. In our runs no other 4-bit weight method beat it; see “GPTQ on convolutions” below and Chapter 23. Sony MCT’s “GPTQ” is a different, gradient-based method."
   data: calib
   cost: 1
   risk: 1
@@ -2317,7 +2317,7 @@
   design: "FP16 weights; joint 50 % + W4"
   also: "2:4 with FP8 or INT8"
   dt: [any, w4a16]
-  cross: "**On CNNs:** works through the same unfold as GPTQ. Pruned 50 % one-shot, our ResNet-18 beat magnitude pruning clearly; BatchNorm re-estimation then recovers more for free."
+  cross: "**On CNNs:** works through the same unfold as GPTQ. With half of the weights removed and no retraining, our ResNet-18 kept its accuracy, where magnitude pruning lost over 20 points. MobileNetV2 collapsed."
   data: calib
   cost: 1
   risk: 1
@@ -2345,7 +2345,7 @@
   design: "FP16"
   also: "Quantize the survivors with GPTQ"
   dt: [any]
-  cross: "**On CNNs:** works with input-channel norms. With BatchNorm the input channels are already on similar scales, so it behaves much like magnitude pruning."
+  cross: "**On CNNs:** works with input-channel norms. In our ResNet-18 test it beat magnitude pruning at 50 %, trailed SparseGPT, and collapsed at 70 %."
   data: calib
   cost: 0
   risk: 1

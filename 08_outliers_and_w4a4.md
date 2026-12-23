@@ -282,6 +282,8 @@ We quantized the activations of two CNNs to 4 bits in four ways. The weights sta
 
 {% include xres.html rows="a4-static,a4-smoothquant,a4-hadamard,a4-nvfp4-style" cap="Four-bit activations on CNNs" %}
 
+**None of the outlier methods clearly beat a plain static range.** On ResNet-18 the four ended between {{ site.data.crossover.resnet18.rows["a4-smoothquant"].top1 }} % and {{ site.data.crossover.resnet18.rows["a4-nvfp4-style"].top1 }} % top-1. On MobileNetV2 the rotation ({{ site.data.crossover.mobilenetv2.rows["a4-hadamard"].top1 }} %) and the FP4 blocks ({{ site.data.crossover.mobilenetv2.rows["a4-nvfp4-style"].top1 }} %) lost clearly to plain INT4 ({{ site.data.crossover.mobilenetv2.rows["a4-static"].top1 }} %).
+
 | Method | Designed for | On CNNs | On ViTs |
 |---|---|---|---|
 | SmoothQuant | W8A8 | little to move at INT8. Cross-layer equalization covers the need | useful at W8A8. At W4A4 it trailed Hadamard rotations by 4 to 23 points on seven models (reported, 2026) |

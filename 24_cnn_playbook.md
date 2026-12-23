@@ -96,7 +96,7 @@ What to expect from our own runs, on {{ site.data.crossover.resnet18.images }} i
 
 {% include xres.html metric="top1" rows="fp32,w8a8-int8,w4a8-gptq,w4a4-int4-gptq" cap="From FP32 to W4A4 without training" %}
 
-W4A8 roughly halves the file compared with INT8. It speeds things up only if the NPU has a real 4-bit weight path. W4A4 needs QAT on a CNN.
+W4A8 roughly halves the file compared with INT8. It speeds things up only if the NPU has a real 4-bit weight path. W4A4 without training cost a few points on ResNet-18 and many on MobileNetV2, and the full ImageNet task is harder than this subset. Plan QAT if you need it.
 
 ## Step 5 — Make the network smaller
 

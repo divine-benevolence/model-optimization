@@ -441,10 +441,10 @@ Four details matter in practice.
 
 {% include xres.html rows="w4-rtn-mse,w4-rtn-mse-bc,w4-gptq,w4-gptq-bc,w3-rtn-mse-bc,w3-gptq-bc,w2-rtn-mse-bc,w2-gptq-bc" cap="GPTQ on CNN weights, 4 to 2 bits" %}
 
-- **At 4 bits GPTQ was the best weight method we tried** on both networks. Nearest rounding is unusable without bias correction and respectable with it.
+- **At 4 bits nothing we tried beat GPTQ.** Learned rounding ([AdaRound](06_classic_ptq.md)) reached {{ site.data.crossover.resnet18.rows["w4-adaround-bc"].top1 }} % top-1 on ResNet-18 against {{ site.data.crossover.resnet18.rows["w4-gptq-bc"].top1 }} %, and tied on MobileNetV2, with a short training run of 600 steps per layer. Nearest rounding is unusable without bias correction and respectable with it.
 - **MobileNetV2 stays harder.** A depthwise channel has nine weights and nine inputs, so there is little to compensate with. If a few points matter, keep the depthwise layers at 8 bits; they hold a small share of the weights.
 - **Below 4 bits the gap widens.** At 3 bits, ResNet-18 keeps {{ site.data.crossover.resnet18.rows["w3-gptq-bc"].top1 }} % top-1 with GPTQ and {{ site.data.crossover.resnet18.rows["w3-rtn-mse-bc"].top1 }} % with nearest rounding, from {{ site.data.crossover.resnet18.rows["fp32"].top1 }} % in FP32. At 2 bits GPTQ still delivers a working network ({{ site.data.crossover.resnet18.rows["w2-gptq-bc"].top1 }} %), and nearest rounding does not.
-- **MobileNetV2 stops at 4 bits.** At 3 bits it falls to {{ site.data.crossover.mobilenetv2.rows["w3-gptq-bc"].top1 }} %, and at 2 bits nothing is left. For depthwise networks below 4 bits, train with the quantizer in the loop ([Chapter 10](10_qat.md)).
+- **MobileNetV2 stops at 4 bits.** At 3 bits it falls to {{ site.data.crossover.mobilenetv2.rows["w3-gptq-bc"].top1 }} %, and at 2 bits next to nothing is left. For depthwise networks below 4 bits, train with the quantizer in the loop ([Chapter 10](10_qat.md)).
 
 ### Which datatype is this for?
 

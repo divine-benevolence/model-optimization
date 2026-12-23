@@ -365,7 +365,10 @@ Like GPTQ, these two methods need only a weight matrix and its inputs, so the un
 
 {% include xres.html rows="s50-magnitude,s50-wanda,s50-sparsegpt,s70-magnitude,s70-wanda,s70-sparsegpt" cap="One-shot unstructured pruning of CNNs" %}
 
-XX14
+- **SparseGPT is the one to bring.** At 50 % sparsity ResNet-18 kept {{ site.data.crossover.resnet18.rows["s50-sparsegpt"].top1 }} % top-1, from {{ site.data.crossover.resnet18.rows["fp32"].top1 }} % dense. Wanda kept {{ site.data.crossover.resnet18.rows["s50-wanda"].top1 }} % and magnitude {{ site.data.crossover.resnet18.rows["s50-magnitude"].top1 }} %. At 70 % SparseGPT holds {{ site.data.crossover.resnet18.rows["s70-sparsegpt"].top1 }} % and the other two collapse, because only SparseGPT adjusts the surviving weights.
+- **Wanda beat magnitude at 50 %, but perhaps not for the reason it does on LLMs.** BatchNorm leaves few loud channels to protect. Wanda also compares weights within one row, while our magnitude baseline uses one threshold per layer; we did not separate the two effects.
+- **Depthwise networks do not survive.** MobileNetV2 falls to {{ site.data.crossover.mobilenetv2.rows["s50-sparsegpt"].top1 }} % with SparseGPT at 50 % and to zero with the other two.
+- **BatchNorm re-estimation rescues broken networks and hurts healthy ones here.** It lifted 70 % magnitude pruning on ResNet-18 from {{ site.data.crossover.resnet18.rows["s70-magnitude"].top1 }} % to {{ site.data.crossover.resnet18.rows["s70-magnitude-bn"].top1 }} %, but lowered 50 % SparseGPT from {{ site.data.crossover.resnet18.rows["s50-sparsegpt"].top1 }} % to {{ site.data.crossover.resnet18.rows["s50-sparsegpt-bn"].top1 }} %. Our calibration images cover only ten classes; see the pitfall in [Chapter 6](06_classic_ptq.md).
 
 - **The runtime question stays the same.** Unstructured zeros do not speed up a CNN on a GPU or NPU. Use the 2:4 variant for TensorRT, or CPU runtimes with sparse kernels such as XNNPACK.
 - **CNNs can afford retraining.** One-shot methods exist because nobody can retrain a 175 B model. For a CNN with a day of GPU time, gradual magnitude pruning with distillation still wins. Use one-shot pruning when you have no training pipeline, or as the starting point of a short fine-tune.
@@ -382,7 +385,7 @@ XX14
 - MoE experts are pruned by router-weighted contribution (REAP), not by frequency alone.
 - Structural pruning acts on dependency groups. DepGraph finds them automatically for CNNs, ViTs and LLMs.
 - Choose per-layer ratios from measured latency (AMC, NetAdapt), not from FLOPs.
-- SparseGPT and Wanda run on CNNs through unfolding, but a CNN that can be fine-tuned should be.
+- SparseGPT and Wanda run on CNNs through unfolding, and SparseGPT clearly did better in our runs, but a CNN that can be fine-tuned should be.
 
 ## Check Yourself
 

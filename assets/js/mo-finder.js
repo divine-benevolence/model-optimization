@@ -144,7 +144,7 @@
         if (have === 0) add('zsq', 'Synthesise images that match the BatchNorm statistics, then calibrate and reconstruct on them.', { dt: dt.name });
         if (dt.id === 'w3') { add('brecq', 'Below 4 bits, reconstruct whole residual blocks instead of single layers.', { dt: dt.name }); add('qdrop', 'Randomly drop activation quantization while you reconstruct, so the result survives real inputs.', { dt: dt.name }); }
         else {
-          add('gptq', 'The LLM method on unfolded convolutions: seconds per layer, no gradients, and the best 4-bit result on our ResNets.', { dt: 'W4', b: 'GPTQ on unfolded convolutions' });
+          add('gptq', 'The LLM method on unfolded convolutions: seconds per layer, no gradients, and nothing beat it at 4 bits in our tests.', { dt: 'W4', b: 'GPTQ on unfolded convolutions' });
           add('pct', 'Static activation ranges, calibrated after the weights are final.', { dt: dt.id === 'w4a4' ? 'A4' : 'A8' });
           add('bc', 'Removes what is left of the mean shift.', { dt: dt.name });
         }

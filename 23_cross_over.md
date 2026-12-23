@@ -45,11 +45,11 @@ We took published ImageNet weights for ResNet-18, MobileNetV2 and ResNet-50, app
 
 ### Weights
 
-{% include xres.html rows="w4-rtn-absmax,w4-rtn-mse,w4-rtn-mse-bc,w4-awq,w4-awq-bc,w4-gptq,w4-gptq-bc" cap="4-bit weights" %}
+{% include xres.html rows="w4-rtn-absmax,w4-rtn-mse,w4-rtn-mse-bc,w4-awq,w4-awq-bc,w4-gptq,w4-gptq-bc,w4-adaround-bc" cap="4-bit weights" %}
 
-{% include xres.html rows="w3-rtn-mse-bc,w3-awq-bc,w3-gptq,w3-gptq-bc,w2-rtn-mse-bc,w2-gptq-bc" cap="3-bit and 2-bit weights" %}
+{% include xres.html rows="w3-rtn-mse-bc,w3-awq-bc,w3-gptq,w3-gptq-bc,w3-adaround-bc,w2-rtn-mse-bc,w2-gptq-bc" cap="3-bit and 2-bit weights" %}
 
-- **GPTQ transfers completely.** It was the best weight method at every width, and the lead grows as bits shrink. At 3 bits, ResNet-18 with GPTQ keeps {{ site.data.crossover.resnet18.rows["w3-gptq-bc"].top1 }} % top-1, against {{ site.data.crossover.resnet18.rows["w3-rtn-mse-bc"].top1 }} % for nearest rounding with bias correction and {{ site.data.crossover.resnet18.rows.fp32.top1 }} % for the original.
+- **GPTQ transfers completely.** At 4 bits it led on ResNet-18 and tied with AdaRound on MobileNetV2, and its lead over nearest rounding grows as bits shrink. At 3 bits, ResNet-18 with GPTQ keeps {{ site.data.crossover.resnet18.rows["w3-gptq-bc"].top1 }} % top-1, against {{ site.data.crossover.resnet18.rows["w3-rtn-mse-bc"].top1 }} % for nearest rounding with bias correction and {{ site.data.crossover.resnet18.rows.fp32.top1 }} % for the original.
 - **Bias correction explains most of the first gap.** An MSE-optimal scale alone was not reliably better than plain absmax, because clipping moves the mean. With the mean repaired, nearest rounding becomes usable at 4 bits.
 - **AWQ does not add much.** It protects channels whose activations are far larger than the rest. BatchNorm has already removed that situation, so with bias correction AWQ lands close to plain rounding.
 - **Depthwise layers limit every method.** MobileNetV2 is behind ResNet-18 throughout. Nine weights per filter leave little room to compensate.
@@ -58,13 +58,21 @@ We took published ImageNet weights for ResNet-18, MobileNetV2 and ResNet-50, app
 
 {% include xres.html rows="w8a8-int8,w4a8-gptq,a4-static,a4-smoothquant,a4-hadamard,a4-nvfp4-style,w4a4-int4-gptq,w4a4-nvfp4-style" cap="8-bit and 4-bit activations" %}
 
-XXACT
+The numbers in this list are top-1 accuracy.
+
+- **INT8 costs nothing measurable.** Per-channel weights, one static range per activation tensor, and both networks stay within noise of the original.
+- **Plain static 4-bit activations held up better than we expected.** ResNet-18 went from {{ site.data.crossover.resnet18.rows["fp32"].top1 }} % to {{ site.data.crossover.resnet18.rows["a4-static"].top1 }} %, and MobileNetV2 from {{ site.data.crossover.mobilenetv2.rows["fp32"].top1 }} % to {{ site.data.crossover.mobilenetv2.rows["a4-static"].top1 }} %. The first and last layers keep 8 bits.
+- **SmoothQuant and rotations did not beat it.** They exist to tame outlier channels, and these networks have few. The rotation did real damage on MobileNetV2 ({{ site.data.crossover.mobilenetv2.rows["a4-hadamard"].top1 }} %). A likely reason is that it mixes one-sided ReLU outputs into signed values, so the unsigned grid loses its advantage.
+- **NVFP4-style blocks split the two networks.** They were level with static INT4 on ResNet-18 ({{ site.data.crossover.resnet18.rows["a4-nvfp4-style"].top1 }} %) and clearly behind on MobileNetV2 ({{ site.data.crossover.mobilenetv2.rows["a4-nvfp4-style"].top1 }} %). FP4 codes are signed, so half of them go unused after a ReLU.
+- **W4A4 without training is not hopeless.** With GPTQ weights and static INT4 activations, ResNet-18 kept {{ site.data.crossover.resnet18.rows["w4a4-int4-gptq"].top1 }} % and MobileNetV2 {{ site.data.crossover.mobilenetv2.rows["w4a4-int4-gptq"].top1 }} %. Expect a larger loss on the full ImageNet task, and use QAT ([Chapter 10](10_qat.md)) to close it.
 
 ### Zeros
 
 {% include xres.html rows="s50-magnitude,s50-wanda,s50-sparsegpt,s70-magnitude,s70-wanda,s70-sparsegpt" cap="One-shot pruning, no retraining" %}
 
-XXSP
+- **SparseGPT transfers best.** With half of the weights removed and no retraining, ResNet-18 kept {{ site.data.crossover.resnet18.rows["s50-sparsegpt"].top1 }} % top-1. Wanda kept {{ site.data.crossover.resnet18.rows["s50-wanda"].top1 }} % and magnitude pruning {{ site.data.crossover.resnet18.rows["s50-magnitude"].top1 }} %. At 70 % sparsity only SparseGPT still works ({{ site.data.crossover.resnet18.rows["s70-sparsegpt"].top1 }} %).
+- **The update matters more than the score.** Wanda and magnitude only choose what to remove. SparseGPT also changes the surviving weights to compensate, and that is the part GPTQ shares.
+- **MobileNetV2 has no spare weights to give.** At 50 % even SparseGPT falls to {{ site.data.crossover.mobilenetv2.rows["s50-sparsegpt"].top1 }} %. Prune such networks by channel, with fine-tuning, or not at all.
 
 ### Does it hold on a larger network?
 
@@ -165,8 +173,8 @@ And the notes from the catalogue, for every CNN-born technique:
 ## Key Takeaways
 
 - Unfold turns a convolution into a linear layer; from there, GPTQ, AWQ, Wanda and SparseGPT need no change.
-- GPTQ is worth bringing to CNNs, most of all below 4 bits. Bias correction is worth keeping, and it is free.
-- AWQ, SmoothQuant and rotations treat activation outliers. BatchNorm CNNs have few; ViTs and ConvNeXt have them.
+- GPTQ is worth bringing to CNNs, most of all below 4 bits. SparseGPT is too, if you cannot retrain. Bias correction is worth keeping, and it is free.
+- AWQ, SmoothQuant and rotations treat activation outliers. BatchNorm CNNs have few, and plain static ranges did as well or better there; ViTs and ConvNeXt have them.
 - “GPTQ for CNNs” can mean two different algorithms. Ask whether it uses a Hessian or gradient steps.
 - Most LLM methods have a CNN ancestor, so experience with one family is a head start in the other.
 
