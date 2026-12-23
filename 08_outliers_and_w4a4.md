@@ -456,7 +456,7 @@ These placements follow from the algebra above. We found no published study of t
 | SliceGPT | Ashkboos et al., ICLR 2024 | [arXiv:2401.15024](https://arxiv.org/abs/2401.15024) | Computational invariance |
 | QuaRot | Ashkboos et al., NeurIPS 2024 | [arXiv:2404.00456](https://arxiv.org/abs/2404.00456) | Hadamard rotations, W4A4KV4 |
 | SpinQuant | Liu et al., ICLR 2025 | [arXiv:2405.16406](https://arxiv.org/abs/2405.16406) | Learned rotations |
-| DuQuant | Lin et al., NeurIPS 2024 | [arXiv:2406.01721](https://arxiv.org/abs/2406.01721) | Rotation + permutation |
+| DuQuant | Lin et al., NeurIPS 2024 | [arXiv:2406.01721](https://arxiv.org/abs/2406.01721) | Rotation and permutation, and what they cost at run time |
 | FlatQuant | Sun et al., 2024 | [arXiv:2410.09426](https://arxiv.org/abs/2410.09426) | Learned affine transforms |
 | OSTQuant | Hu et al., ICLR 2025 | [arXiv:2501.13987](https://arxiv.org/abs/2501.13987) | Orthogonal + scaling transforms |
 | QServe (W4A8KV4) | Lin et al., MLSys 2025 | [arXiv:2405.04532](https://arxiv.org/abs/2405.04532) | W4A8, SmoothAttention |
@@ -470,7 +470,6 @@ These placements follow from the algebra above. We found no published study of t
 | Optimizing Inference for Long Context and Large Batch Sizes with NVFP4 KV Cache | NVIDIA, 2025 | [developer.nvidia.com](https://developer.nvidia.com/blog/optimizing-inference-for-long-context-and-large-batch-sizes-with-nvfp4-kv-cache/) | NVFP4 KV accuracy and capacity |
 | Transforms for LLM Quantization: The Great Inversion | 2026 | [arXiv:2608.25188](https://arxiv.org/abs/2608.25188) | Survey of 43 transforms by run-time cost |
 | FPTQuant | 2025 | [arXiv:2506.04985](https://arxiv.org/abs/2506.04985) | Which rotations of SpinQuant, QuaRot and OSTQuant stay online |
-| DuQuant | Lin et al., NeurIPS 2024 | [arXiv:2406.01721](https://arxiv.org/abs/2406.01721) | Cost of rotation and permutation |
 | ButterflyQuant | 2025 | [arXiv:2509.09679](https://arxiv.org/abs/2509.09679) | Learned butterfly rotations |
 | ConvRot | 2025 | [arXiv:2512.03673](https://arxiv.org/abs/2512.03673) | Group-wise rotation inside a 4-bit linear layer |
 | Production-Ready MXFP4 Online Rotation | AMD, 2026 | [blog](https://rocm.blogs.amd.com/software-tools-optimization/mxfp4-fused-rotation/README.html) | Online block rotation fused with the quantizer |
