@@ -186,7 +186,7 @@ Block floating point is the older idea MX standardised: **integer mantissas shar
 
 Two’s-complement integers with an external scale $s$ (and optionally a zero-point $z$): $x \approx s\,(q - z)$. INT8 is supported by every accelerator; INT4 math existed on Turing and Ampere tensor cores but not on Hopper or Blackwell, which bet on FP formats instead. Integer dot products accumulate exactly in INT32 — which is the point of integer-only inference (Chapter 3).
 
-<aside class="side"><span class="sk">esoteric</span>Accumulators are a format too. A k-term INT8×INT8 dot product needs ⌈log₂ k⌉ + 15 bits to be overflow-free; DSPs with 16- or 24-bit accumulators force smaller tiles or <em>accumulator-aware</em> quantization that bounds ‖w‖₁ per output (A2Q, Colbert et al., 2023).</aside>
+<aside class="side"><span class="sk">esoteric</span>Accumulators are a format too. A k-term INT8×INT8 dot product needs $\lceil\log_2 k\rceil + 15$ bits to be overflow-free; DSPs with 16- or 24-bit accumulators force smaller tiles or <em>accumulator-aware</em> quantization that bounds $\Vert w\Vert_1$ per output (A2Q, Colbert et al., 2023).</aside>
 
 ## NF4 and lookup formats
 
@@ -220,7 +220,7 @@ INT4 (sym) SQNR 19.33 dB
 
 ## Binary and ternary
 
-At one bit, a weight is its sign: $w_b = \alpha\cdot\operatorname{sign}(w)$ with $\alpha = \operatorname{mean}|w|$ (XNOR-Net, 2016). If activations are binary too, a dot product of $\pm1$ vectors becomes $n - 2\cdot\operatorname{popcount}(a \oplus b)$ — XNOR and popcount, no multipliers at all. **Ternary** weights add zero: TWN (2016) thresholds at $\Delta \approx 0.7\,\operatorname{mean}|w|$; **BitNet b1.58** (2024) scales by the absolute mean and rounds to $\{-1, 0, +1\}$ during training, so matmuls become additions and subtractions. $\log_2 3 \approx 1.58$ bits is the information content; practical packings spend 2 bits, or 8 bits for five trits ($3^5 = 243 \le 256$, i.e. 1.6 bits).
+At one bit, a weight is its sign: $w_b = \alpha\cdot\operatorname{sign}(w)$ with $\alpha = \operatorname{mean}\vert w\vert$ (XNOR-Net, 2016). If activations are binary too, a dot product of $\pm1$ vectors becomes $n - 2\cdot\operatorname{popcount}(a \oplus b)$ — XNOR and popcount, no multipliers at all. **Ternary** weights add zero: TWN (2016) thresholds at $\Delta \approx 0.7\,\operatorname{mean}\vert w\vert$; **BitNet b1.58** (2024) scales by the absolute mean and rounds to $\lbrace-1, 0, +1\rbrace$ during training, so matmuls become additions and subtractions. $\log_2 3 \approx 1.58$ bits is the information content; practical packings spend 2 bits, or 8 bits for five trits ($3^5 = 243 \le 256$, i.e. 1.6 bits).
 
 ## Posits
 
@@ -228,7 +228,7 @@ Posits (Gustafson & Yonemoto, 2017; standardised in 2022 with exponent size es =
 
 ## Logarithmic number systems
 
-Store $\log_2|x|$ (plus a sign). Multiplication becomes **addition of logs**, and a power-of-two weight turns a multiply into a **shift** — attractive for multiplier-free hardware. Addition is the hard part: $\log_2(2^a + 2^b) = a + \log_2(1 + 2^{b-a})$ needs a lookup table or piecewise approximation. Log quantization of CNN weights and activations at 3–4 bits (Miyashita et al., 2016) and logarithmic formats for 4-bit training gradients (LUQ, 2022) are the main uses; power-of-two weights also appear in shift-only FPGA designs.
+Store $\log_2\vert x\vert$ (plus a sign). Multiplication becomes **addition of logs**, and a power-of-two weight turns a multiply into a **shift** — attractive for multiplier-free hardware. Addition is the hard part: $\log_2(2^a + 2^b) = a + \log_2(1 + 2^{b-a})$ needs a lookup table or piecewise approximation. Log quantization of CNN weights and activations at 3–4 bits (Miyashita et al., 2016) and logarithmic formats for 4-bit training gradients (LUQ, 2022) are the main uses; power-of-two weights also appear in shift-only FPGA designs.
 
 ## Choosing a format
 
@@ -265,7 +265,7 @@ Store $\log_2|x|$ (plus a sign). Multiplication becomes **addition of logs**, an
 <details class="check"><summary>Why is E4M3 rather than E5M2 used for forward-pass tensors?</summary>
 <p>Weights and activations, once scaled, need precision more than range: E4M3 has 3 mantissa bits (relative error ≈ 6 %) and a 448 maximum, which per-tensor/per-channel scaling easily fits. Gradients span many more orders of magnitude, so E5M2’s extra exponent bit matters there.</p></details>
 <details class="check"><summary>A block of 32 values has max |x| = 5.0. What scale does MXFP4 choose, and what fraction of the E2M1 range is used?</summary>
-<p>Scale = 2^⌈log₂(5/6)⌉ = 2⁰ = 1, so the block maximum maps to 5.0 → rounds to 4 or 6 in E2M1, using most of the range. With max |x| = 3.1 the scale is still 1 (2^⌈log₂(0.517)⌉ = 2⁰), and the block only reaches E2M1’s value 3: half the codes above 3 are wasted. NVFP4’s FP8 scale would map 3.1 close to 6.</p></details>
+<p>Scale $= 2^{\lceil\log_2(5/6)\rceil} = 2^0 = 1$, so the block maximum maps to 5.0 → rounds to 4 or 6 in E2M1, using most of the range. With $\max\vert x\vert = 3.1$ the scale is still 1 ($2^{\lceil\log_2 0.517\rceil} = 2^0$), and the block only reaches E2M1’s value 3: half the codes above 3 are wasted. NVFP4’s FP8 scale would map 3.1 close to 6.</p></details>
 <details class="check"><summary>Why is NF4 a storage format rather than a compute format?</summary>
 <p>Its levels are not evenly spaced and not powers of two, so no multiplier can consume NF4 codes directly. Kernels look up each code in a 16-entry table (in registers), rescale, and multiply in BF16. It saves memory and bandwidth, not math.</p></details>
 <details class="check"><summary>How does a binary (±1) dot product become XNOR + popcount?</summary>

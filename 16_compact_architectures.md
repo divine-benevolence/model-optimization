@@ -169,7 +169,7 @@ NAS automates the choices above: a **search space** (operations, kernel sizes, e
 | Generation | Example | Strategy | Cost |
 |---|---|---|---|
 | RL / evolution, train every candidate | NASNet (2018), AmoebaNet | controller samples, child trains | thousands of GPU-days |
-| Hardware-in-the-loop RL | MnasNet (2019) | reward = accuracy × (latency / target)^w measured on a phone | hundreds of GPU-days |
+| Hardware-in-the-loop RL | MnasNet (2019) | reward $= \text{accuracy}\times(\text{latency}/\text{target})^w$, measured on a phone | hundreds of GPU-days |
 | Differentiable | DARTS (2019), ProxylessNAS (2019) | softmax over candidate ops, architecture weights trained by gradient; ProxylessNAS adds a latency loss | 1–10 GPU-days |
 | One-shot supernet | Once-for-All (2020) | train one weight-sharing supernet once (progressive shrinking), then *extract* subnets per device with an accuracy/latency predictor | train once, specialise in minutes |
 

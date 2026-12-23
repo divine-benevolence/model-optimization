@@ -120,11 +120,11 @@ for an $\text{MH}\times\text{MW}$ weight matrix. Throughput is set by the slowes
 <div class="algo-code">
 <div class="algo-sig"><b>in</b>layers ℓ with MACs per input Mℓ, weight/activation bits, resource budget B, cost per MAC lane c(w, a)</div>
 <ol class="algo-lines">
-<li data-s="0" data-note="Start fully folded: one lane per layer — tiny, slow.">PEℓ ← 1 ;  SIMDℓ ← 1 for all ℓ</li>
-<li data-s="1" data-note="The pipeline runs at the speed of its slowest stage.">repeat:  ℓ* ← argmaxℓ cyclesℓ <i>▷ the bottleneck</i></li>
+<li data-s="0" data-note="Start fully folded: one lane per layer — tiny, slow.">PE_ℓ ← 1 ;  SIMD_ℓ ← 1 for all ℓ</li>
+<li data-s="1" data-note="The pipeline runs at the speed of its slowest stage.">repeat:  ℓ* ← argmax_ℓ cycles_ℓ <i>▷ the bottleneck</i></li>
 <li class="i1" data-s="1" data-note="Unfold the bottleneck: increase SIMD (or PE) to the next divisor of its matrix dimensions — parallelism must divide the work evenly.">raise SIMDℓ* or PEℓ* to the next divisor</li>
 <li class="i1" data-s="1" data-note="Lane cost grows with operand widths — narrower bits buy more lanes for the same budget.">if Σℓ PEℓ·SIMDℓ·c(wℓ, aℓ) > B: undo and stop</li>
-<li data-s="1" data-note="Result: stage times as equal as the budget allows. Throughput = clock / II.">II ← maxℓ cyclesℓ ;  throughput ← f_clk / II</li>
+<li data-s="1" data-note="Result: stage times as equal as the budget allows. Throughput = clock / II.">II ← max_ℓ cycles_ℓ ;  throughput ← f_clk / II</li>
 </ol>
 <div class="algo-sig"><b>out</b>per-layer PE/SIMD — a balanced pipeline</div>
 </div>

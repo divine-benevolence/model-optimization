@@ -19,11 +19,11 @@ Chapter 13 described which *patterns* of zeros hardware can exploit. This chapte
 
 | Criterion | Score for removing w | Needs | Good at | Fails when |
 |---|---|---|---|---|
-| Magnitude | $\|w\|$ | nothing | simple, strong baseline with retraining | inputs have very different scales |
-| Gradient / Taylor | $\|w\,\partial\mathcal{L}/\partial w\|$ | a backward pass | first-order loss change | near convergence (g ≈ 0) |
+| Magnitude | $\Vert w\Vert$ | nothing | simple, strong baseline with retraining | inputs have very different scales |
+| Gradient / Taylor | $\Vert w\,\partial\mathcal{L}/\partial w\Vert$ | a backward pass | first-order loss change | near convergence (g ≈ 0) |
 | Hessian (OBD/OBS) | $w^2 / (2[H^{-1}]_{ww})$ | curvature | one-shot accuracy | Hessian too big — needs approximations |
 | Movement | $-\sum_t w\,\partial\mathcal{L}/\partial w$ | fine-tuning | transfer learning, high sparsity | no fine-tuning budget |
-| Activation-aware (Wanda) | $\|w\|\cdot\|x\|$ | one forward pass | LLMs with outlier features | — |
+| Activation-aware (Wanda) | $\Vert w\Vert\cdot\Vert x\Vert$ | one forward pass | LLMs with outlier features | — |
 | Structural (channels, heads, layers, experts) | aggregated importance | activations or BN γ | real speed on any hardware | without recovery training |
 
 ## Magnitude pruning and the GMP schedule
@@ -284,7 +284,7 @@ A uniform 30 % is never the best plan. Early layers are sensitive and expensive,
 
 For LLMs, structured pruning removes whole **layers (depth)**, or **attention heads, MLP neurons and embedding channels (width)**:
 
-- **Depth.** ShortGPT (Men et al., 2024) scores each layer by its **Block Influence**, $\text{BI}_\ell = 1 - \mathbb{E}\big[\cos(h_{\ell-1}, h_\ell)\big]$ — how much the layer changes the residual stream — and finds that a quarter of the layers of many LLMs can be removed with modest loss. Depth pruning gives the larger latency gain, since layers run sequentially.
+- **Depth.** ShortGPT (Men et al., 2024) scores each layer by its **Block Influence**, $\mathrm{BI}(\ell) = 1 - \mathbb{E}\big[\cos(h_{\ell-1}, h_\ell)\big]$ — how much the layer changes the residual stream — and finds that a quarter of the layers of many LLMs can be removed with modest loss. Depth pruning gives the larger latency gain, since layers run sequentially.
 - **Width.** SliceGPT (Ashkboos et al., 2024) rotates the residual stream with PCA (computational invariance, Chapter 8) and deletes the least important principal directions, shrinking every weight matrix. LLM-Pruner (Ma et al., 2023) removes coupled structures by gradient-based importance and recovers with LoRA.
 - **Minitron** (Muralidharan et al., 2024; NVIDIA): rank heads, neurons and embedding channels by **activation-based importance** on a small calibration set, prune, then **distil** from the original model (Chapter 11). With retraining, **width pruning beats depth pruning** at equal size; depth-pruned models are faster. The reported recipe used under 3 % of the original training tokens to produce 8 B and 4 B models from 15 B and 8 B parents.
 
@@ -379,7 +379,7 @@ Like GPTQ, these two methods need only a weight matrix and its inputs, so the un
 - A pruning method = a score + a schedule + a recovery.
 - Magnitude with gradual schedules is a strong baseline; OBS adds curvature and compensating updates — the basis of SparseGPT and GPTQ.
 - Movement pruning suits fine-tuning; lottery tickets explain why sparse networks can train.
-- For LLMs, activation-aware scores matter: Wanda (|W|·‖X‖ per row) is nearly as good as SparseGPT at a fraction of the cost.
+- For LLMs, activation-aware scores matter: Wanda ($\vert W\vert\cdot\Vert X\Vert$ per row) is nearly as good as SparseGPT at a fraction of the cost.
 - Structured pruning (channels, heads, layers, experts) gives speed everywhere but needs distillation; Minitron finds width beats depth after retraining.
 - MoE experts are pruned by router-weighted contribution (REAP), not by frequency alone.
 - Structural pruning acts on dependency groups. DepGraph finds them automatically for CNNs, ViTs and LLMs.
@@ -389,7 +389,7 @@ Like GPTQ, these two methods need only a weight matrix and its inputs, so the un
 ## Check Yourself
 
 <details class="check"><summary>What does OBS add over OBD, and why does it matter?</summary>
-<p>OBD uses a diagonal Hessian and does not change the remaining weights. OBS uses the full (inverse) Hessian both to score each weight and to update the survivors to compensate (δw = −w_q/[H⁻¹]_qq · H⁻¹e_q), which can remove far more weights for the same loss increase when inputs are correlated.</p></details>
+<p>OBD uses a diagonal Hessian and does not change the remaining weights. OBS uses the full (inverse) Hessian both to score each weight and to update the survivors to compensate ($\delta w = -\frac{w_q}{[H^{-1}]_{qq}}\,H^{-1}e_q$), which can remove far more weights for the same loss increase when inputs are correlated.</p></details>
 <details class="check"><summary>Why does Wanda compare scores within each output row instead of across the whole layer?</summary>
 <p>Rows (output neurons) have different overall scales; a global threshold would prune whole rows that happen to have small weights while keeping many redundant weights in large rows. Per-row comparison keeps every output’s contribution balanced, which the paper found important for LLMs.</p></details>
 <details class="check"><summary>A GMP run goes from 0 to 80 % sparsity in 10 steps. What sparsity after step 5?</summary>

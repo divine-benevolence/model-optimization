@@ -385,8 +385,11 @@ body.rf-open .rf { transform: none; visibility: visible; }
 .anchor { margin-left: .4rem; font-family: var(--f-mono); font-size: .7em; color: var(--ink-4); text-decoration: none; opacity: 0; transition: opacity .15s; }
 :is(h2, h3):hover .anchor, .anchor:focus { opacity: 1; }
 @counter-style bin8 { system: numeric; symbols: "0" "1"; pad: 8 "0"; }
-mjx-container[display="true"] { overflow-x: auto; overflow-y: hidden; padding: .2rem 0; }
-mjx-container { color: var(--ink); }
+.katex { font-size: 1.08em; color: var(--ink); }
+.ps sub, .ps sup { font-size: .74em; line-height: 0; position: relative; vertical-align: baseline; }
+.ps sub { top: .28em; }
+.ps sup { top: -.45em; }
+.katex-display { overflow-x: auto; overflow-y: hidden; padding: .35rem 0; }
 
 /* sidenotes (inline on narrow screens) */
 .side { display: block; margin: 0 0 1.1rem; padding: .7rem .85rem; border-radius: var(--r-s); background: var(--surface); border: 1px solid var(--rule); font-family: var(--f-ui); font-size: .8rem; line-height: 1.5; color: var(--ink-2); }

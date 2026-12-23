@@ -2243,7 +2243,7 @@
   year: 1993
   ref: "LeCun et al., 1989; Hassibi & Stork, 1993; Kurtic et al., 2022"
   url: "https://arxiv.org/abs/2203.07259"
-  what: "Score weights by the loss increase their removal causes, w²/(2[H⁻¹]qq), and update the survivors by −(w_q/[H⁻¹]qq)·H⁻¹e_q — the ancestor of SparseGPT and GPTQ."
+  what: "Score weights by the loss increase their removal causes, w_q² / (2[H⁻¹]_qq), and update the survivors by −(w_q / [H⁻¹]_qq) · H⁻¹e_q — the ancestor of SparseGPT and GPTQ."
   design: "Datatype-neutral: FP32 weights"
   also: "The same update quantizes: OBQ and GPTQ"
   dt: [any]

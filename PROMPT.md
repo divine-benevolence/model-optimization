@@ -91,3 +91,10 @@ node tools/test_labs.js _site/assets/data/techniques.json # must print N/N lab c
 ```
 
 Open a few pages in all three themes and at phone width (no horizontal page scroll).
+
+## Formulas
+
+- Write maths as `$…$` or `$$…$$`. KaTeX renders it from `assets/vendor/katex`; never load a maths library from a CDN.
+- Inside `$…$` in Markdown use `\Vert`, `\vert`, `\lbrace`, `\rbrace`. kramdown eats `\|` and `\{`, and a bare `|` turns the paragraph into a table.
+- In algorithm lines, step notes and `_data/techniques.yml` write `a_j`, `W_{ℓ,b}`, `a^α`, `2^(b−1)`. `assets/js/mo-math.js` typesets them. Put identifiers with underscores in `<code>`.
+- `node tools/test_math.js _site` checks every formula and runs in CI.

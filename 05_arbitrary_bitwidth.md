@@ -303,7 +303,7 @@ On fixed-width accelerators, arbitrary widths are a *memory* optimization. On re
 <details class="check"><summary>Why does FP6-LLM split 6-bit values into 2-bit and 4-bit parts instead of packing them densely?</summary>
 <p>Dense 6-bit packing makes many values straddle 32-bit words, so GPU threads would need unaligned, divergent loads and extra shifts. Separate 2-bit and 4-bit arrays are each perfectly aligned; reconstruction is two aligned loads, shifts and an OR.</p></details>
 <details class="check"><summary>A bit-serial engine runs W8A8 in 64 passes. How many passes for W4A8, W3A4 and W2A2?</summary>
-<p>32, 12 and 4 — cost is proportional to b_w × b_a.</p></details>
+<p>32, 12 and 4 — cost is proportional to $b_w \times b_a$.</p></details>
 <details class="check"><summary>Why is slicing the top 4 bits of an INT8 model usually worse than quantizing directly to INT4 with a tuned clip?</summary>
 <p>The INT8 range (absmax) is chosen so that clipping is negligible at 8 bits; sliced to 4 bits it inherits that wide range and wastes resolution. A direct INT4 quantizer clips at ≈ 2.5σ instead. Matryoshka training adjusts the weights and range so that the slices are good too.</p></details>
 <details class="check"><summary>On which hardware do arbitrary bit-widths save compute, not just memory?</summary>

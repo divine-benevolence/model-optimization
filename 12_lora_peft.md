@@ -23,7 +23,7 @@ LoRA (Hu et al., 2021) freezes a weight $W \in \mathbb{R}^{d\times k}$ and learn
 
 $$h = Wx + \frac{\alpha}{r}\,BAx,\qquad B \in \mathbb{R}^{d\times r},\ A \in \mathbb{R}^{r\times k},\qquad B_0 = 0.$$
 
-Initialising $B$ to zero makes the adapted model identical to the base at step 0. Only $r(d + k)$ parameters train, so optimizer states and gradients shrink by the same factor; after training, $W' = W + \tfrac{\alpha}{r}BA$ is computed once and the adapter disappears.
+Initialising $B$ to zero makes the adapted model identical to the base at step 0. Only $r(d + k)$ parameters train, so optimizer states and gradients shrink by the same factor; after training, $W^{\prime} = W + \tfrac{\alpha}{r}BA$ is computed once and the adapter disappears.
 
 <figure class="algo" data-fig="lora" data-intro="A LoRA linear layer from initialisation to merge.">
 <figcaption><span class="algo-no">Algorithm</span><span class="algo-title">LoRA fine-tuning of one linear layer</span></figcaption>
@@ -134,7 +134,7 @@ Activations and the KV of long sequences come on top (gradient checkpointing kee
 
 {% include spec.html id="dora" %}
 
-DoRA (Liu et al., 2024) observes that full fine-tuning changes a weight’s **magnitude** and **direction** in a pattern LoRA cannot mimic (LoRA changes both together, proportionally). It decomposes each column: $W = m\,\frac{V}{\|V\|_c}$ with magnitude vector $m$ trained directly and direction $V = W_0 + BA$ updated by LoRA. At the same rank, DoRA consistently beats LoRA and narrows the gap to full fine-tuning; the cost is a column-norm computation per step (and it merges like LoRA).
+DoRA (Liu et al., 2024) observes that full fine-tuning changes a weight’s **magnitude** and **direction** in a pattern LoRA cannot mimic (LoRA changes both together, proportionally). It decomposes each column: $W = m\,\frac{V}{\Vert V\Vert_c}$ with magnitude vector $m$ trained directly and direction $V = W_0 + BA$ updated by LoRA. At the same rank, DoRA consistently beats LoRA and narrows the gap to full fine-tuning; the cost is a column-norm computation per step (and it merges like LoRA).
 
 ```python
 import torch
@@ -260,7 +260,7 @@ When one base model serves many fine-tunes, adapters are kept *unmerged* and app
 <details class="check"><summary>A 4096 × 4096 projection gets a rank-16 LoRA. How many trainable parameters, and what fraction?</summary>
 <p>16 × (4096 + 4096) = 131 072, i.e. 0.78 % of the 16.8 M weights.</p></details>
 <details class="check"><summary>Why is B initialised to zero rather than A?</summary>
-<p>Either makes BA = 0 at the start, but if A were zero, gradients to B (which depend on Ax) would be zero and only A would learn at first; with B = 0 and A random, B receives useful gradients immediately (∂L/∂B ∝ (Ax)ᵀ) and A starts learning as soon as B is non-zero.</p></details>
+<p>Either makes $BA = 0$ at the start, but if A were zero, gradients to B (which depend on Ax) would be zero and only A would learn at first; with B = 0 and A random, B receives useful gradients immediately ($\partial L/\partial B \propto (Ax)^\top$) and A starts learning as soon as B is non-zero.</p></details>
 <details class="check"><summary>How does double quantization reduce NF4’s overhead from 0.5 to about 0.127 bits per weight?</summary>
 <p>Each block of 64 weights has an FP32 absmax (32/64 = 0.5 bits/weight). Quantizing those scales to 8 bits in blocks of 256 costs 8/64 = 0.125 bits plus one FP32 second-level scale per 256 × 64 weights (≈ 0.002 bits).</p></details>
 <details class="check"><summary>You fine-tuned with QLoRA and must ship an INT4 GPTQ model. What is the order of operations?</summary>

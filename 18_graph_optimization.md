@@ -226,7 +226,7 @@ Activations live only between the operator that produces them and the last one t
 <li data-note="Each tensor gets an offset in one shared buffer.">for t in sorted tensors:</li>
 <li class="i1" data-note="Only tensors alive at the same time as t can conflict.">C ← placed tensors whose lifetimes overlap t’s</li>
 <li class="i1" data-note="Scan the gaps between conflicting tensors (sorted by offset) and take the lowest gap large enough for t.">offset(t) ← lowest offset where [offset, offset + s_t) misses every interval of C</li>
-<li data-note="The arena size is the highest end offset. Compare with the lower bound: the peak of live bytes at any step.">arena ← maxₜ offset(t) + s_t</li>
+<li data-note="The arena size is the highest end offset. Compare with the lower bound: the peak of live bytes at any step.">arena ← max_t offset(t) + s_t</li>
 </ol>
 <div class="algo-sig"><b>out</b>offsets for every tensor in one arena, close to the peak-live-bytes lower bound</div>
 </div>

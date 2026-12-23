@@ -115,9 +115,9 @@ Because the transforms are folded, the deployed model is an ordinary quantized m
 
 {% include spec.html id="quarot" %}
 
-An outlier is energy concentrated in a few coordinates. An **orthogonal rotation** $Q$ preserves energy ($\|xQ\| = \|x\|$) but, if $Q$ is “incoherent” — a random Hadamard matrix is the canonical choice — spreads each coordinate’s energy evenly over all coordinates. A vector with one entry of 100 and 4095 entries of 1 becomes 4096 entries of magnitude ≈ 1.8: quantizable.
+An outlier is energy concentrated in a few coordinates. An **orthogonal rotation** $Q$ preserves energy ($\Vert xQ\Vert= \Vert x\Vert$) but, if $Q$ is “incoherent” — a random Hadamard matrix is the canonical choice — spreads each coordinate’s energy evenly over all coordinates. A vector with one entry of 100 and 4095 entries of 1 becomes 4096 entries of magnitude ≈ 1.8: quantizable.
 
-The trick that makes this free is **computational invariance** (SliceGPT, 2024): in a pre-norm transformer with RMSNorm, the residual stream can be rotated by any orthogonal $Q$ if the RMSNorm scale is first folded into the next weights, because $\operatorname{RMSNorm}(xQ) = \operatorname{RMSNorm}(x)\,Q$ when $\|xQ\| = \|x\|$. Every weight reading the residual stream absorbs $Q^\top$ on its input side; every weight writing it absorbs $Q$ on its output side. **QuaRot** (Ashkboos et al., 2024) applies such a rotation to the residual stream, adds **online** Hadamard transforms where a rotation cannot be folded — before the down-projection (its input is not on the residual stream) and on the keys and values for the KV cache — and then quantizes everything, weights with GPTQ, to 4 bits.
+The trick that makes this free is **computational invariance** (SliceGPT, 2024): in a pre-norm transformer with RMSNorm, the residual stream can be rotated by any orthogonal $Q$ if the RMSNorm scale is first folded into the next weights, because $\operatorname{RMSNorm}(xQ) = \operatorname{RMSNorm}(x)\,Q$ when $\Vert xQ\Vert= \Vert x\Vert$. Every weight reading the residual stream absorbs $Q^\top$ on its input side; every weight writing it absorbs $Q$ on its output side. **QuaRot** (Ashkboos et al., 2024) applies such a rotation to the residual stream, adds **online** Hadamard transforms where a rotation cannot be folded — before the down-projection (its input is not on the residual stream) and on the keys and values for the KV cache — and then quantizes everything, weights with GPTQ, to 4 bits.
 
 <figure class="algo" data-fig="rotate" data-intro="QuaRot in outline. Steps 1–2 change no numbers the model computes — they only change the basis the tensors live in.">
 <figcaption><span class="algo-no">Algorithm</span><span class="algo-title">QuaRot — rotate, then quantize everything to 4 bits</span></figcaption>
@@ -479,9 +479,9 @@ And on whether it helps:
 ## Check Yourself
 
 <details class="check"><summary>SmoothQuant changes X and W. Why is the model output unchanged, and where does the division by s go?</summary>
-<p>(X diag(s)⁻¹)(diag(s) W) = XW for any positive s. The division is folded into the preceding LayerNorm/RMSNorm weight (and bias), which already multiplies each channel, so nothing extra runs at inference.</p></details>
+<p>$(X\operatorname{diag}(s)^{-1})(\operatorname{diag}(s)\,W) = XW$ for any positive $s$. The division is folded into the preceding LayerNorm/RMSNorm weight (and bias), which already multiplies each channel, so nothing extra runs at inference.</p></details>
 <details class="check"><summary>Why does a random Hadamard rotation reduce INT4 activation error but leave FP16 outputs unchanged?</summary>
-<p>It is orthogonal: (XQ)(QᵀW) = XW and ‖XQ‖ = ‖X‖. But it spreads each outlier channel’s energy over all channels, lowering the per-token maximum relative to the RMS (kurtosis → 3), so the absmax INT4 grid wastes far fewer levels.</p></details>
+<p>It is orthogonal: $(XQ)(Q^\top W) = XW$ and $\Vert XQ\Vert = \Vert X\Vert$. But it spreads each outlier channel’s energy over all channels, lowering the per-token maximum relative to the RMS (kurtosis → 3), so the absmax INT4 grid wastes far fewer levels.</p></details>
 <details class="check"><summary>Which tensors in QuaRot need an online Hadamard, and why can’t it be folded?</summary>
 <p>The input to the MLP down-projection (it is a product of two activations after SwiGLU, not a linear function of the residual stream) and the keys/values (they must be stored rotated in the KV cache and the rotation must survive RoPE and the softmax path). Rotations on the residual stream itself fold into the weights.</p></details>
 <details class="check"><summary>Why might a global rotation hurt MXFP4 but help INT4 per-token?</summary>

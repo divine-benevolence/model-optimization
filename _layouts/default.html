@@ -26,14 +26,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Geist+Mono:wght@400..600&family=Literata:ital,opsz,wght@0,7..72,300..700;1,7..72,300..700&family=Schibsted+Grotesk:ital,wght@0,400..800;1,400..800&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="{{ '/assets/css/mo.css' | relative_url }}">
-  <script>
-    window.MathJax = {
-      tex: { inlineMath: [['$', '$'], ['\\(', '\\)']], displayMath: [['$$', '$$'], ['\\[', '\\]']], processEscapes: true },
-      options: { skipHtmlTags: ['script', 'noscript', 'style', 'textarea', 'pre', 'code'] },
-      svg: { fontCache: 'global' }
-    };
-  </script>
-  <script src="https://cdn.jsdelivr.net/npm/mathjax@3.2.2/es5/tex-svg.js" async></script>
+  <link rel="stylesheet" href="{{ '/assets/vendor/katex/katex.min.css' | relative_url }}">
 </head>
 {%- comment -%} Locate this page in the navigation. {%- endcomment -%}
 {%- assign cur_part = "" -%}{%- assign page_part = "" -%}{%- assign page_n = "" -%}{%- assign page_nav_title = "" -%}{%- assign cur_idx = -1 -%}{%- assign k = 0 -%}
@@ -220,6 +213,9 @@
   </div>
 
   <script>window.MO = { base: "{{ site.baseurl }}", path: "{{ page.url }}", n: "{{ page_n }}", part: {{ page_part | jsonify }}, title: {{ page_nav_title | jsonify }}, home: {{ is_home }}, chapter: {{ is_chapter }}, chapters: {{ site.navigation | where_exp: "i", "i.url != ''" | map: "n" | jsonify }}, paths: {{ site.navigation | where_exp: "i", "i.url != ''" | map: "url" | jsonify }} };</script>
+  <script src="{{ '/assets/vendor/katex/katex.min.js' | relative_url }}" defer></script>
+  <script src="{{ '/assets/vendor/katex/auto-render.min.js' | relative_url }}" defer></script>
+  <script src="{{ '/assets/js/mo-math.js' | relative_url }}" defer></script>
   <script src="{{ '/assets/js/mo-ui.js' | relative_url }}" defer></script>
   <script src="{{ '/assets/js/warmth.js' | relative_url }}" defer></script>
   <script src="{{ '/assets/js/mo-labs.js' | relative_url }}" defer></script>

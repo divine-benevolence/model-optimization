@@ -19,9 +19,9 @@ Uniform quantization assigns every layer the same format. That is convenient for
 
 The direct method: quantize **one layer at a time**, keep everything else in full precision, and measure how much the network’s output changes — KL divergence to the original output distribution, or the task loss, on a few hundred samples. It costs one evaluation per (layer, format) pair and captures everything, including interactions with downstream layers. The cheaper proxies:
 
-- **Weight error** $\|W - \hat W\|^2$ — free, and often misleading: it ignores how much each layer’s output matters.
-- **Output error** $\|WX - \hat WX\|^2$ — needs activations; layer-local.
-- **Second order:** expand the loss around the trained weights. The gradient is ≈ 0 at convergence, so $\Delta\mathcal{L} \approx \tfrac12\,\Delta w^\top H\,\Delta w$. For quantization noise that is roughly isotropic within a layer, this is ≈ $\tfrac12\,\frac{\operatorname{Tr}(H_\ell)}{n_\ell}\,\|\Delta W_\ell\|^2$ — the HAWQ-v2 metric.
+- **Weight error** $\Vert W - \hat W\Vert^2$ — free, and often misleading: it ignores how much each layer’s output matters.
+- **Output error** $\Vert WX - \hat WX\Vert^2$ — needs activations; layer-local.
+- **Second order:** expand the loss around the trained weights. The gradient is ≈ 0 at convergence, so $\Delta\mathcal{L} \approx \tfrac12\,\Delta w^\top H\,\Delta w$. For quantization noise that is roughly isotropic within a layer, this is ≈ $\tfrac12\,\frac{\operatorname{Tr}(H_\ell)}{n_\ell}\,\Vert\Delta W_\ell\Vert^2$ — the HAWQ-v2 metric.
 
 The code below trains a small MLP, then compares the measured one-layer-at-a-time loss increase with the Hessian-trace prediction, and uses the measurements to allocate bits under a budget.
 
@@ -100,7 +100,7 @@ The trace prediction picks out the same two sensitive layers as the measurement 
 
 {% include spec.html id="hawq" %}
 
-The HAWQ series (Dong et al., 2019–2021) turned this into a method. **HAWQ-v1** ranks blocks by the top Hessian eigenvalue (power iteration with Hessian-vector products). **HAWQ-v2** shows the **average** curvature, $\operatorname{Tr}(H)/n$, is the better metric, estimates it with Hutchinson’s method, and multiplies it by the quantization perturbation $\|\Delta W\|^2$ to rank (layer, bit-width) choices — automatically, with no hand-set thresholds. **HAWQ-v3** casts the choice as an **integer linear program** with model size, BOPs (bit-operations) and measured latency as constraints, and generates integer-only (dyadic-scale) kernels.
+The HAWQ series (Dong et al., 2019–2021) turned this into a method. **HAWQ-v1** ranks blocks by the top Hessian eigenvalue (power iteration with Hessian-vector products). **HAWQ-v2** shows the **average** curvature, $\operatorname{Tr}(H)/n$, is the better metric, estimates it with Hutchinson’s method, and multiplies it by the quantization perturbation $\Vert\Delta W\Vert^2$ to rank (layer, bit-width) choices — automatically, with no hand-set thresholds. **HAWQ-v3** casts the choice as an **integer linear program** with model size, BOPs (bit-operations) and measured latency as constraints, and generates integer-only (dyadic-scale) kernels.
 
 <figure class="algo" data-intro="HAWQ-v2/v3 bit allocation. Hessian-vector products cost about two backward passes each, so the whole estimate is a few minutes for a CNN.">
 <figcaption><span class="algo-no">Algorithm</span><span class="algo-title">Hessian-aware mixed-precision allocation (HAWQ-v2/v3)</span></figcaption>
@@ -108,10 +108,10 @@ The HAWQ series (Dong et al., 2019–2021) turned this into a method. **HAWQ-v1*
 <div class="algo-code">
 <div class="algo-sig"><b>in</b>trained model, data batch, candidate bit-widths 𝔅 = {2, 4, 8}, budget (size, BOPs or latency)</div>
 <ol class="algo-lines">
-<li data-note="For every layer (or block) ℓ, estimate the average Hessian trace with Hutchinson: Rademacher vectors v and Hessian-vector products from double backprop.">for each layer ℓ:  Tℓ ← (1/m) Σ vᵢᵀ Hℓ vᵢ  ;  tℓ ← Tℓ / nℓ</li>
-<li data-note="For every candidate bit-width, the quantization perturbation of that layer’s weights — cheap, no data.">for b in 𝔅:  Δℓ,b ← ‖Wℓ − Q_b(Wℓ)‖²</li>
-<li class="i1" data-note="Second-order estimate of the loss increase from quantizing layer ℓ to b bits.">Ωℓ,b ← tℓ · Δℓ,b</li>
-<li data-note="Integer linear program: one-hot choice per layer, minimise total sensitivity, subject to the resource budget. Tiny — solves in milliseconds.">min Σℓ,b xℓ,b Ωℓ,b  s.t. Σℓ,b xℓ,b · cost(ℓ, b) ≤ budget,  Σ_b xℓ,b = 1,  x ∈ {0,1}</li>
+<li data-note="For every layer (or block) ℓ, estimate the average Hessian trace with Hutchinson: Rademacher vectors v and Hessian-vector products from double backprop.">for each layer ℓ:  T_ℓ ← (1/m) Σ_i v_iᵀ H_ℓ v_i  ;  t_ℓ ← T_ℓ / n_ℓ</li>
+<li data-note="For every candidate bit-width, the quantization perturbation of that layer’s weights — cheap, no data.">for b in 𝔅:  Δ_{ℓ,b} ← ‖W_ℓ − Q_b(W_ℓ)‖²</li>
+<li class="i1" data-note="Second-order estimate of the loss increase from quantizing layer ℓ to b bits.">Ω_{ℓ,b} ← t_ℓ · Δ_{ℓ,b}</li>
+<li data-note="Integer linear program: one-hot choice per layer, minimise total sensitivity, subject to the resource budget. Tiny — solves in milliseconds.">min Σ_{ℓ,b} x_{ℓ,b} Ω_{ℓ,b}  s.t. Σ_{ℓ,b} x_{ℓ,b} · cost(ℓ, b) ≤ budget,  Σ_b x_{ℓ,b} = 1,  x ∈ {0,1}</li>
 <li data-note="Quantize with the chosen bits, then (usually) a short QAT to recover; HAWQ-v3 deploys with integer-only, dyadic requantization.">quantize per allocation; optional QAT</li>
 </ol>
 <div class="algo-sig"><b>out</b>per-layer bit-widths on the size/latency–accuracy frontier</div>
@@ -202,9 +202,9 @@ From published sensitivity studies and production recipes (GGUF mixtures, ModelO
 ## Check Yourself
 
 <details class="check"><summary>Why is the gradient term dropped in the second-order sensitivity estimate?</summary>
-<p>At a trained minimum the gradient is approximately zero, so ΔL ≈ gᵀΔw + ½ΔwᵀHΔw is dominated by the quadratic term. (For models not at a minimum of the measured loss, this approximation weakens.)</p></details>
+<p>At a trained minimum the gradient is approximately zero, so $\Delta L \approx g^\top\Delta w + \tfrac12\Delta w^\top H\,\Delta w$ is dominated by the quadratic term. (For models not at a minimum of the measured loss, this approximation weakens.)</p></details>
 <details class="check"><summary>How does Hutchinson’s estimator compute Tr(H) without forming H?</summary>
-<p>For random vectors v with E[vvᵀ] = I (Rademacher ±1), E[vᵀHv] = Tr(H). Each vᵀHv needs one Hessian-vector product, obtained by differentiating (∇L · v) — a second backward pass — so the cost is a few dozen backward passes.</p></details>
+<p>For random vectors $v$ with $\mathbb{E}[vv^\top] = I$ (Rademacher $\pm1$), $\mathbb{E}[v^\top Hv] = \operatorname{Tr}(H)$. Each $v^\top Hv$ needs one Hessian-vector product, obtained by differentiating $\nabla L\cdot v$ — a second backward pass — so the cost is a few dozen backward passes.</p></details>
 <details class="check"><summary>A model has 1 B parameters in its middle layers and 0.1 B in its first and last layers. Keeping the latter at 8 bits and the former at 4 bits gives what average bit-width?</summary>
 <p>(1.0·4 + 0.1·8)/1.1 = 4.8/1.1 ≈ 4.36 bits per weight.</p></details>
 <details class="check"><summary>Why did HAQ find different bit allocations for edge and cloud accelerators?</summary>

@@ -175,7 +175,7 @@ dampen     weights still flipping in the last 500 steps:   0%   mean |error| 0.0
 freeze     weights still flipping in the last 500 steps:   1%   mean |error| 0.0323
 ```
 
-Dampening adds the regulariser $\lambda\|w - \hat w\|^2$ with $\lambda$ rising during training. Freezing fixes any weight that flips more often than a threshold. If you do neither, at least re-estimate BatchNorm on representative images after the last step.
+Dampening adds the regulariser $\lambda\Vert w - \hat w\Vert^2$ with $\lambda$ rising during training. Freezing fixes any weight that flips more often than a threshold. If you do neither, at least re-estimate BatchNorm on representative images after the last step.
 
 ## Weights as shifts: power-of-two grids
 
@@ -299,7 +299,7 @@ ParetoQ (Liu et al., Meta, 2025) asked the question carefully: with a fixed trai
 
 {% include spec.html id="bitnet" %}
 
-BitNet b1.58 (Ma et al., 2024) trains with ternary weights from the start: a **BitLinear** layer scales weights by their absolute mean, rounds to $\{-1, 0, +1\}$, and quantizes activations to 8 bits per token with absmax; the STE carries gradients to FP latent weights. Inference matmuls need only additions and subtractions. **BitNet b1.58 2B4T** (2025) — 2 B parameters trained on 4 T tokens — was reported to match leading full-precision models of its size, with a non-embedding memory footprint of about 0.4 GB, and runs on CPUs through `bitnet.cpp`.
+BitNet b1.58 (Ma et al., 2024) trains with ternary weights from the start: a **BitLinear** layer scales weights by their absolute mean, rounds to $\lbrace-1, 0, +1\rbrace$, and quantizes activations to 8 bits per token with absmax; the STE carries gradients to FP latent weights. Inference matmuls need only additions and subtractions. **BitNet b1.58 2B4T** (2025) — 2 B parameters trained on 4 T tokens — was reported to match leading full-precision models of its size, with a non-embedding memory footprint of about 0.4 GB, and runs on CPUs through `bitnet.cpp`.
 
 ```python
 import torch

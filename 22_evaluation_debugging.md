@@ -21,7 +21,7 @@ An optimization is only finished when you can show it did not change the model i
 
 The most sensitive single signal is how far the optimized model’s next-token distribution has moved from the original’s, on the same inputs:
 
-- **KL divergence** $\operatorname{KL}(p_{\text{orig}}\,\|\,p_{\text{opt}})$ per token, averaged — and its upper percentiles, because damage concentrates in a few tokens.
+- **KL divergence** $\operatorname{KL}(p_{\text{orig}}\,\Vert\,p_{\text{opt}})$ per token, averaged — and its upper percentiles, because damage concentrates in a few tokens.
 - **Top-1 agreement / flip rate** — how often the argmax token differs. For multiple-choice benchmarks, count *flips* (answers that change, right→wrong and wrong→right) rather than only the net accuracy change.
 - **Perplexity** — cheap and familiar, but an average of log-likelihoods: errors on rare, high-stakes tokens drown in thousands of easy ones.
 

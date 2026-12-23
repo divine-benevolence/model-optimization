@@ -216,6 +216,7 @@
       lines.forEach(function (l, j) { l.classList.toggle('on', j === idx); l.classList.toggle('done', j < idx); });
       if (idx < 0) { nk.textContent = 'how to read this plate'; nt.innerHTML = intro; pos.textContent = lines.length + ' lines'; }
       else { nk.textContent = 'line ' + (idx + 1) + ' of ' + lines.length; nt.innerHTML = lines[idx].getAttribute('data-note') || ''; pos.textContent = (idx + 1) + ' / ' + lines.length; }
+      if (window.MOMath) window.MOMath.scripts(nt);
       if (figName && figBox && window.MOFigs && window.MOFigs.algo && window.MOFigs.algo[figName]) {
         var st = idx < 0 ? 0 : +(lines[idx].getAttribute('data-s') || 0);
         window.MOFigs.algo[figName](figBox, st, idx);

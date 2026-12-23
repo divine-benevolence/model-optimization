@@ -94,7 +94,7 @@ Logits are a narrow channel — one vector per example. **FitNets** (Romero et a
 
 {% include spec.html id="at" %}
 
-**Attention transfer** (Zagoruyko & Komodakis, 2016) matches a cheaper summary for CNNs: the spatial map $\sum_c |A_c|^2$ of each feature tensor, normalised, so teacher and student need not share channel counts. For transformers the analogue is matching **self-attention distributions** — MiniLM (Wang et al., 2020) transfers the last layer’s attention maps and value relations, which sidesteps width mismatch entirely because attention matrices are tokens × tokens.
+**Attention transfer** (Zagoruyko & Komodakis, 2016) matches a cheaper summary for CNNs: the spatial map $\sum_c \vert A_c\vert^2$ of each feature tensor, normalised, so teacher and student need not share channel counts. For transformers the analogue is matching **self-attention distributions** — MiniLM (Wang et al., 2020) transfers the last layer’s attention maps and value relations, which sidesteps width mismatch entirely because attention matrices are tokens × tokens.
 
 ```python
 import torch, torch.nn.functional as F
@@ -214,7 +214,7 @@ Autoregressive models add two choices: *what sequences* to distil on, and *which
 - **Sequence-level KD** (Kim & Rush, 2016) trains on sequences the teacher *generates* — just SFT on teacher outputs. This is how DeepSeek-R1’s distilled Qwen and Llama models were made (fine-tuned on ~800 k R1-generated samples, reported).
 - **On-policy KD** fixes exposure bias: the *student* generates, the teacher scores every token of the student’s sequence, and the student minimises a divergence on its own distribution. **GKD** (Agarwal et al., 2023) mixes on- and off-policy data with a generalized Jensen–Shannon divergence; **MiniLLM** (Gu et al., 2023) optimises reverse KL with a policy-gradient method.
 
-**Forward or reverse KL?** Forward KL $\operatorname{KL}(p_t\|p_s)$ punishes the student for missing any mode of the teacher — it spreads mass to cover everything (mode-covering). Reverse KL $\operatorname{KL}(p_s\|p_t)$ punishes the student for putting mass where the teacher has none — it picks a mode and commits (mode-seeking). A small student that cannot represent all the teacher’s modes generates better text with reverse KL; a quantized student, which *can* represent nearly everything, is usually best served by forward KL.
+**Forward or reverse KL?** Forward KL $\operatorname{KL}(p_t\Vert p_s)$ punishes the student for missing any mode of the teacher — it spreads mass to cover everything (mode-covering). Reverse KL $\operatorname{KL}(p_s\Vert p_t)$ punishes the student for putting mass where the teacher has none — it picks a mode and commits (mode-seeking). A small student that cannot represent all the teacher’s modes generates better text with reverse KL; a quantized student, which *can* represent nearly everything, is usually best served by forward KL.
 
 ```python
 import numpy as np
@@ -374,7 +374,7 @@ Distillation and fine-tuning compose in both orders. **Distil then fine-tune** w
 <details class="check"><summary>Why multiply the soft-target KL by T²?</summary>
 <p>The gradient of the softened KL with respect to the student logits scales as 1/T² for large T (both distributions flatten and their difference shrinks). Multiplying by T² keeps the soft-target term’s gradient magnitude comparable to the hard-label term as T changes.</p></details>
 <details class="check"><summary>How can attention transfer work when teacher and student have different channel counts?</summary>
-<p>It matches a channel-reduced summary — the normalised spatial map Σ_c |A_c|² — whose shape depends only on spatial size (H × W), not on channels. MiniLM similarly matches attention matrices, which are tokens × tokens regardless of hidden width.</p></details>
+<p>It matches a channel-reduced summary — the normalised spatial map $\sum_c \vert A_c\vert^2$ — whose shape depends only on spatial size (H × W), not on channels. MiniLM similarly matches attention matrices, which are tokens × tokens regardless of hidden width.</p></details>
 <details class="check"><summary>A 1 B student must imitate a 70 B teacher that writes in several distinct styles. Forward or reverse KL, and why?</summary>
 <p>Reverse KL (mode-seeking): the small student cannot represent every mode; forward KL would make it spread probability across all styles and produce incoherent mixtures, while reverse KL lets it commit to modes it can represent well.</p></details>
 <details class="check"><summary>Why does QAD beat QAT with the task loss for an RL-tuned LLM?</summary>

@@ -27,7 +27,7 @@ LLM weight matrices are *not* very low-rank — their spectra decay slowly — s
 
 {% include spec.html id="svd" %}
 
-Truncating the SVD of $W$ minimises $\|W - \hat W\|$, but the network cares about $\|WX - \hat WX\|$ (Chapter 7 again). **ASVD** (Yuan et al., 2023) scales the input channels of $W$ by activation magnitudes before the SVD and unscales after, so channels with large activations are preserved. **SVD-LLM** (Wang et al., 2024) makes it exact: whiten with the Cholesky factor $S$ of $XX^\top = SS^\top$, truncate the SVD of $WS$, and map back — then each discarded singular value corresponds *exactly* to the output error it causes.
+Truncating the SVD of $W$ minimises $\Vert W - \hat W\Vert$, but the network cares about $\Vert WX - \hat WX\Vert$ (Chapter 7 again). **ASVD** (Yuan et al., 2023) scales the input channels of $W$ by activation magnitudes before the SVD and unscales after, so channels with large activations are preserved. **SVD-LLM** (Wang et al., 2024) makes it exact: whiten with the Cholesky factor $S$ of $XX^\top = SS^\top$, truncate the SVD of $WS$, and map back — then each discarded singular value corresponds *exactly* to the output error it causes.
 
 ```python
 import numpy as np
@@ -253,8 +253,8 @@ Palettes share values within a tensor. Other schemes share across a model: **Has
 
 <details class="check"><summary>For a 4096 × 11 008 MLP weight, up to which rank does a factorisation save parameters?</summary>
 <p>k &lt; mn/(m+n) = 4096·11008/15104 ≈ 2985. A rank-512 factorisation stores 512·15104 ≈ 7.7 M parameters vs 45.1 M dense (17 %).</p></details>
-<details class="check"><summary>Why does whitening by the Cholesky factor of XXᵀ make SVD truncation output-optimal?</summary>
-<p>‖(W − Ŵ)X‖²_F = tr((W − Ŵ)XXᵀ(W − Ŵ)ᵀ) = ‖(W − Ŵ)S‖²_F with XXᵀ = SSᵀ. Minimising over rank-k Ŵ is then Eckart–Young on WS, solved by truncating its SVD.</p></details>
+<details class="check"><summary>Why does whitening by the Cholesky factor of $XX^\top$ make SVD truncation output-optimal?</summary>
+<p>$\Vert(W-\hat W)X\Vert_F^2 = \operatorname{tr}\big((W-\hat W)XX^\top(W-\hat W)^\top\big) = \Vert(W-\hat W)S\Vert_F^2$ with $XX^\top = SS^\top$. Minimising over rank-$k$ $\hat W$ is then Eckart–Young on $WS$, solved by truncating its SVD.</p></details>
 <details class="check"><summary>In SVDQuant, why smooth first and then take the low-rank branch from the weights?</summary>
 <p>W4A4 needs both operands well behaved. Smoothing moves activation outliers into the weights (activations become easy); the weights then carry concentrated outliers, which live in a few singular directions — exactly what the 16-bit low-rank branch removes, leaving an outlier-free residual for 4-bit quantization.</p></details>
 <details class="check"><summary>Why can Huffman coding the palette indices save bits even with a well-trained k-means palette?</summary>

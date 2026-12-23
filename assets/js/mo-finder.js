@@ -285,7 +285,7 @@
         var recs = A.matchRecipes(P.q, C);
         html += '<div class="fd-act"><button class="btn primary" type="button" data-a="stack">Send to the stack builder</button><button class="btn" type="button" data-a="link">Copy link</button><button class="btn" type="button" data-a="text">Copy as text</button>' + (home ? '<a class="btn" href="' + MO.base + '/finder.html#' + encode(P.q) + '">Ranked list and recipes →</a>' : '') + '</div>';
         if (!home) html += more(P, C, M, fams, recs);
-        res.innerHTML = html;
+        res.innerHTML = html; if (window.MOMath) window.MOMath.scripts(res);
         res.onclick = function (e) {
           var b = e.target.closest('[data-a]'); if (!b) return; var a = b.getAttribute('data-a');
           if (a === 'stack') { U.setStack(P.steps.map(function (s) { return s.t; }).filter(function (i) { return M[i]; })); b.innerHTML = '✓ Sent. It is in Chapter 20'; root.setTimeout(function () { root.location.href = MO.base + '/20_stacking.html#build-and-check-your-own-stack'; }, 500); }

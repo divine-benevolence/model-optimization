@@ -185,7 +185,7 @@ One limit is worth knowing before you plan around it: the trick depends on store
 
 {% include spec.html id="adaround" %}
 
-Round-to-nearest minimises each weight’s *own* error, but the network cares about the layer’s *output*. Nagel et al. (2020) showed that the second-order expansion of the task loss around the FP weights reduces, under mild assumptions, to the layer reconstruction error $\|WX - \tilde W X\|_F^2$, and that the best rounding of each weight — down or up — is a binary optimisation that round-to-nearest solves badly. AdaRound relaxes it: each weight gets a continuous variable $V$, the soft-quantized weight is
+Round-to-nearest minimises each weight’s *own* error, but the network cares about the layer’s *output*. Nagel et al. (2020) showed that the second-order expansion of the task loss around the FP weights reduces, under mild assumptions, to the layer reconstruction error $\Vert WX - \tilde W X\Vert_F^2$, and that the best rounding of each weight — down or up — is a binary optimisation that round-to-nearest solves badly. AdaRound relaxes it: each weight gets a continuous variable $V$, the soft-quantized weight is
 
 $$\tilde W = s\cdot\operatorname{clip}\!\Big(\big\lfloor W/s \big\rfloor + h(V),\ q_{\min},\ q_{\max}\Big),\qquad h(V) = \operatorname{clip}\big(\sigma(V)(\zeta - \gamma) + \gamma,\, 0,\, 1\big),$$
 

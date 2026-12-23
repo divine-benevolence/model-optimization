@@ -42,7 +42,7 @@
     var mx = Math.max.apply(null, X.concat(W)), bh = 100;
     function bars(vals, x0, col, label) { var o = T(x0, 12, label); vals.forEach(function (v, i) { var h = bh * v / mx; o += R(x0 + i * 20, 20 + bh - h, 15, h, col, { rx: 2, op: 0.85 }); }); return o; }
     out += bars(X, 6, 'var(--c5)', 'max |X| per input channel') + bars(W, 210, 'var(--c1)', 'max |W| per input channel');
-    if (s === 1) out += T(6, 140, 's_j = max|X_j|^α / max|W_j|^(1−α),  α = 0.5', { fill: 'var(--acc)' });
+    if (s === 1) out += T(6, 140, 'sⱼ = √( max|Xⱼ| / max|Wⱼ| ),  at α = 0.5', { fill: 'var(--acc)' });
     if (s >= 2) out += T(6, 140, 'X·diag(s)⁻¹ and diag(s)·W: both now ≈ flat — the product XW is unchanged', { fill: 'var(--acc)' });
     box.innerHTML = svg(400, 150, out, 'SmoothQuant scale migration');
   };
@@ -98,7 +98,7 @@
       }
     }
     if (s >= 1) for (j = 0; j < cols; j++) out += R(60 + j * 24, 128, 22, 4 + 8 * xn[j], 'var(--c1)', { rx: 2, op: 0.8 });
-    out += T(0, 14, s >= 2 ? 'score = |W| · ‖X‖' : '|W|') + (s >= 1 ? T(0, 140, '‖X_j‖') : '');
+    out += T(0, 14, s >= 2 ? 'score = |W| · ‖X‖' : '|W|') + (s >= 1 ? T(0, 140, '‖Xⱼ‖') : '');
     if (s >= 3) out += T(310, 60, 'prune lowest 50 %', { fill: 'var(--acc)' }) + T(310, 74, 'within each row');
     box.innerHTML = svg(400, 168, out, 'Wanda pruning scores');
   };

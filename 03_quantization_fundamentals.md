@@ -35,7 +35,7 @@ Rounding $z$ to an integer guarantees that real 0 is represented *exactly* — e
 
 ## Two kinds of error
 
-A quantizer makes two errors. **Rounding error** inside the range is at most $s/2$ and, for values that are not aligned with the grid, behaves like uniform noise with variance $s^2/12$. **Clipping error** outside the range is $|x| - \beta$ and is unbounded. Widening the range shrinks clipping but grows $s$ and therefore rounding; calibration (Chapter 4) is the art of balancing them.
+A quantizer makes two errors. **Rounding error** inside the range is at most $s/2$ and, for values that are not aligned with the grid, behaves like uniform noise with variance $s^2/12$. **Clipping error** outside the range is $\vert x\vert- \beta$ and is unbounded. Widening the range shrinks clipping but grows $s$ and therefore rounding; calibration (Chapter 4) is the art of balancing them.
 
 Under the uniform-noise model, each extra bit halves $s$ and quarters the noise power: **6.02 dB of signal-to-quantization-noise ratio (SQNR) per bit**. For a full-scale sine wave the classic result is $\text{SQNR} = 6.02\,b + 1.76$ dB; for Gaussian data the offset depends on where you clip.
 
@@ -71,7 +71,7 @@ Three things to notice. The 6 dB-per-bit law holds once there are enough levels 
 
 ## Symmetric vs asymmetric
 
-**Symmetric** quantization fixes $z = 0$ and uses a range $[-\max|x|, \max|x|]$. It is cheap — the zero-point disappears from the arithmetic — and is the right choice for weights, which are roughly zero-centred. **Asymmetric** (affine) quantization lets $z$ float so that skewed tensors — post-ReLU or post-GELU activations, softmax outputs — use every code.
+**Symmetric** quantization fixes $z = 0$ and uses a range $[-\max\vert x\vert, \max\vert x\vert]$. It is cheap — the zero-point disappears from the arithmetic — and is the right choice for weights, which are roughly zero-centred. **Asymmetric** (affine) quantization lets $z$ float so that skewed tensors — post-ReLU or post-GELU activations, softmax outputs — use every code.
 
 The cost of a zero-point shows up in the integer matrix multiply. With $X \approx s_x(Q_x - z_x)$ and $W \approx s_w(Q_w - z_w)$:
 
@@ -186,10 +186,10 @@ During development, quantization is **simulated**: a *quantize → dequantize* (
 <figcaption><span class="algo-no">Algorithm</span><span class="algo-title">Integer-only linear layer with requantization</span></figcaption>
 <div class="algo-body">
 <div class="algo-code">
-<div class="algo-sig"><b>in</b>uint8 Qx (zero-point zx), int8 Qw (per-channel scales s_w), int32 bias, scales s_x, s_y, zero-point z_y</div>
+<div class="algo-sig"><b>in</b>uint8 Q_x (zero-point z_x), int8 Q_w (per-channel scales s_w), int32 bias, scales s_x, s_y, zero-point z_y</div>
 <ol class="algo-lines">
-<li data-note="Offline: fold everything that is constant. The bias is pre-quantized to scale s_x·s_w so it can be added to the INT32 accumulator directly, and the activation zero-point correction (−zx · column sums of Qw) is folded into it.">bias' ← bias − z_x · Σ_k Q_w[k, :] <i>▷ offline</i></li>
-<li data-note="Offline: the real-valued rescale M = s_x·s_w/s_y is always below 1 for sensible scales. Normalise it into [0.5, 1) times a power of two.">M ← s_x · s_w / s_y ;  (M₀, n) ← normalise(M) <i>▷ M ≈ M₀·2⁻³¹⁻ⁿ</i></li>
+<li data-note="Offline: fold everything that is constant. The bias is pre-quantized to scale s_x·s_w so it can be added to the INT32 accumulator directly, and the activation zero-point correction (−zx · column sums of Q_w) is folded into it.">bias' ← bias − z_x · Σ_k Q_w[k, :] <i>▷ offline</i></li>
+<li data-note="Offline: the real-valued rescale M = s_x·s_w/s_y is always below 1 for sensible scales. Normalise it into [0.5, 1) times a power of two.">M ← s_x · s_w / s_y ;  (M₀, n) ← normalise(M) <i>▷ M ≈ $M_0\cdot 2^{-31-n}$</i></li>
 <li data-note="The core: an 8-bit × 8-bit dot product with 32-bit accumulation. This is what the tensor core, DSP or NPU MAC array executes.">acc ← Q_x · Q_w + bias' <span class="sh">int32</span></li>
 <li data-note="Fixed-point multiply: take the high 32 bits of the 64-bit product acc·M₀ with rounding (SaturatingRoundingDoublingHighMul in gemmlowp).">t ← round_high_mul(acc, M₀) <span class="sh">int32</span></li>
 <li data-note="Rounding arithmetic right shift by n completes the multiplication by M.">t ← round_shift_right(t, n)</li>
@@ -266,13 +266,13 @@ Mixed precision — different formats for different layers — is orthogonal to 
 <details class="check"><summary>Data spans [−0.3, 5.7]. What are s and z for asymmetric uint8, and what real value does q = 0 represent?</summary>
 <p>s = 6.0/255 ≈ 0.02353; z = round(0.3/0.02353) = round(12.75) = 13. q = 0 represents s·(0 − 13) ≈ −0.306, slightly below the data minimum because z was rounded.</p></details>
 <details class="check"><summary>Why do weight zero-points cost more than activation zero-points in an integer GEMM?</summary>
-<p>The term z_w·Σ_k Q_x depends on the activation row sums, which change with every input and must be computed at run time; z_x·Σ_k Q_w depends only on weights and is folded into the bias offline.</p></details>
+<p>The term $z_w\sum_k Q_x$ depends on the activation row sums, which change with every input and must be computed at run time; $z_x\sum_k Q_w$ depends only on weights and is folded into the bias offline.</p></details>
 <details class="check"><summary>A 4096×4096 weight is quantized to INT4 with an FP16 scale per group of 64 along the input. How many bits per weight is that, and how many scales?</summary>
 <p>4 + 16/64 = 4.25 bits per weight; 4096 × 4096/64 = 262 144 scales.</p></details>
 <details class="check"><summary>When does weight-only W4A16 give almost no speed-up?</summary>
 <p>When the matmuls are compute-bound — long-prompt prefill, large-batch decode, vision models — because the kernel still multiplies in BF16. It also gives none when the time is elsewhere (attention over a long KV cache, sampling, host overhead).</p></details>
 <details class="check"><summary>Why is requantization done with an integer multiplier and a shift instead of a float multiply?</summary>
-<p>Many NPUs, DSPs and microcontrollers have no (or slow) floating point; M₀·2⁻³¹⁻ⁿ reproduces the real rescale to within 1 LSB using one 32×32→64-bit multiply and shifts, keeping the whole layer in integer arithmetic.</p></details>
+<p>Many NPUs, DSPs and microcontrollers have no (or slow) floating point; $M_0\cdot 2^{-31-n}$ reproduces the real rescale to within 1 LSB using one 32×32→64-bit multiply and shifts, keeping the whole layer in integer arithmetic.</p></details>
 
 ## References
 

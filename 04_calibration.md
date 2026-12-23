@@ -92,13 +92,13 @@ EMA range      : [ -3.64,   3.67]   (typical batch max is about 3.7)
 
 {% include spec.html id="pct" %}
 
-Clip at the $p$-th percentile of $|x|$ (99.9 %, 99.99 %, 99.999 %) collected over the calibration set. Simple, robust to single outliers, and the right first try for post-ReLU CNN activations and vision transformers. Its weakness is the knob: the best percentile depends on bit-width and on the tensor, so production calibrators (TensorRT, ModelOpt) usually offer percentile *alongside* entropy and MSE and let you sweep.
+Clip at the $p$-th percentile of $\vert x\vert$ (99.9 %, 99.99 %, 99.999 %) collected over the calibration set. Simple, robust to single outliers, and the right first try for post-ReLU CNN activations and vision transformers. Its weakness is the knob: the best percentile depends on bit-width and on the tensor, so production calibrators (TensorRT, ModelOpt) usually offer percentile *alongside* entropy and MSE and let you sweep.
 
 ## KL-divergence (entropy) calibration
 
 {% include spec.html id="kl" %}
 
-Introduced in TensorRT’s INT8 calibrator (Migacz, 2017), entropy calibration asks a different question: which threshold makes the **quantized distribution** look most like the original? It builds a histogram of $|x|$, and for each candidate threshold folds the tail into the last bin, merges bins into the 128 levels INT8 can represent, expands them back, and measures KL divergence.
+Introduced in TensorRT’s INT8 calibrator (Migacz, 2017), entropy calibration asks a different question: which threshold makes the **quantized distribution** look most like the original? It builds a histogram of $\vert x\vert$, and for each candidate threshold folds the tail into the last bin, merges bins into the 128 levels INT8 can represent, expands them back, and measures KL divergence.
 
 <figure class="algo" data-intro="TensorRT-style entropy calibration for one activation tensor. The reference distribution P keeps the clipped tail (folded into its last bin); the candidate Q does not — that asymmetry is what penalises clipping.">
 <figcaption><span class="algo-no">Algorithm</span><span class="algo-title">KL-divergence calibration (entropy calibrator)</span></figcaption>
@@ -194,7 +194,7 @@ ACIQ (Banner, Nahshan & Soudry, 2019) replaces the search with algebra. Assume t
 
 $$E(\alpha) \;=\; \underbrace{2b^2 e^{-\alpha/b}}_{\text{clipping}} \;+\; \underbrace{\frac{\alpha^2}{3\cdot 4^{M}}}_{\text{rounding}},$$
 
-whose minimum is a fixed multiple of $b$ for each $M$. Estimate $b = \operatorname{mean}|x - \mu|$ from the calibration data and you have the clip — no histogram, no search.
+whose minimum is a fixed multiple of $b$ for each $M$. Estimate $b = \operatorname{mean}\vert x - \mu\vert$ from the calibration data and you have the clip — no histogram, no search.
 
 ```python
 import numpy as np
@@ -344,7 +344,7 @@ INT4 per-tensor output error: before 7.453, after OCS 2.872
 ## Check Yourself
 
 <details class="check"><summary>Why does the best clip ratio c/σ grow with the bit-width?</summary>
-<p>Rounding error ∝ (c/2ᵇ)² shrinks by 4× per bit while clipping error depends only on c. With more bits you can afford a wider range before rounding error dominates, so the optimum moves outward toward the true maximum.</p></details>
+<p>Rounding error $\propto (c/2^b)^2$ shrinks by 4× per bit while clipping error depends only on c. With more bits you can afford a wider range before rounding error dominates, so the optimum moves outward toward the true maximum.</p></details>
 <details class="check"><summary>In entropy calibration, why is the clipped tail added to P but not to Q?</summary>
 <p>P is the reference: clipping maps tail values onto the threshold, so their mass belongs in the last bin. Q describes what the quantized grid represents from the in-range data; leaving the tail out makes the divergence grow when a large share of mass is clipped, penalising thresholds that are too small.</p></details>
 <details class="check"><summary>A tensor’s mean absolute deviation is 0.08. What clip does ACIQ suggest at 4 bits, assuming Laplace?</summary>

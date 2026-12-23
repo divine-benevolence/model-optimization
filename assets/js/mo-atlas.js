@@ -184,7 +184,7 @@
       function show(id, scroll) {
         var t = M[id]; if (!t) return;
         Array.prototype.forEach.call(table.querySelectorAll('.el'), function (e) { e.classList.toggle('sel', e.getAttribute('data-id') === id); });
-        detail.innerHTML = specHTML(t, M, fams); paintAddButtons();
+        detail.innerHTML = specHTML(t, M, fams); if (window.MOMath) window.MOMath.scripts(detail); paintAddButtons();
         if (history.replaceState) history.replaceState(null, '', '#' + id);
         if (scroll) detail.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
       }

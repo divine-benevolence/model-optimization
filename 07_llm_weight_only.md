@@ -123,7 +123,7 @@ INT4 g128: GPTQ + act-order 3.602e-04
 
 {% include spec.html id="gptaq" %}
 
-GPTQ minimises $\|(W-\hat W)X\|^2$ with the *same* inputs on both sides. In a real network the earlier layers are already quantized, so layer $\ell$ receives $\hat X$, not $X$. You can feed $\hat X$ to GPTQ, but then it copies the behaviour of the original weights on wrong inputs. **GPTAQ** (Li et al., 2025) asks for what you really want: the original output, produced from the inputs the layer will actually see.
+GPTQ minimises $\Vert(W-\hat W)X\Vert^2$ with the *same* inputs on both sides. In a real network the earlier layers are already quantized, so layer $\ell$ receives $\hat X$, not $X$. You can feed $\hat X$ to GPTQ, but then it copies the behaviour of the original weights on wrong inputs. **GPTAQ** (Li et al., 2025) asks for what you really want: the original output, produced from the inputs the layer will actually see.
 
 $$\min_{\hat W}\ \| W X - \hat W \hat X \|_F^2 .$$
 
@@ -167,7 +167,7 @@ The gain is largest when activations are quantized too, or when weights go below
 
 {% include spec.html id="awq" %}
 
-AWQ (Lin et al., 2023) starts from an observation: about 1 % of a layer’s weights matter far more than the rest, and they are the ones multiplied by **large activations** (the outlier channels of Chapter 4). Keeping them in FP16 would work but breaks the kernel. Instead, scale them: multiply input channel $j$ of $W$ by $s_j > 1$ and divide the activation by $s_j$ (folded into the preceding LayerNorm or linear layer). The function is unchanged, but the salient weights now occupy more quantization levels, so their *relative* rounding error shrinks. The scale is $s_j = \overline{|x_j|}^{\,\alpha}$, with $\alpha \in [0, 1]$ chosen by grid search on the layer’s output error.
+AWQ (Lin et al., 2023) starts from an observation: about 1 % of a layer’s weights matter far more than the rest, and they are the ones multiplied by **large activations** (the outlier channels of Chapter 4). Keeping them in FP16 would work but breaks the kernel. Instead, scale them: multiply input channel $j$ of $W$ by $s_j > 1$ and divide the activation by $s_j$ (folded into the preceding LayerNorm or linear layer). The function is unchanged, but the salient weights now occupy more quantization levels, so their *relative* rounding error shrinks. The scale is $s_j = \overline{\vert x_j\vert}^{\,\alpha}$, with $\alpha \in [0, 1]$ chosen by grid search on the layer’s output error.
 
 <figure class="algo" data-fig="awq" data-intro="AWQ’s search for one linear layer (in practice, for all layers that share an input, e.g. q/k/v projections).">
 <figcaption><span class="algo-no">Algorithm</span><span class="algo-title">AWQ — activation-aware scale search</span></figcaption>
@@ -498,14 +498,14 @@ oneshot(model="meta-llama/Llama-3.1-8B-Instruct", dataset="open_platypus", recip
 {% include recipe.html id="llm-extreme" %}
 
 <div class="callout ponder"><span class="ct">Open question</span>
-<p>Every method here fits the layer-wise objective ‖WX − ŴX‖², which treats all output dimensions and all calibration tokens equally. End-to-end methods (PV-tuning, QAT, QAD) consistently do better below 3 bits. Is the remaining gap at 4 bits “free” — reachable with a better layer-wise objective — or does it require seeing the whole network?</p>
+<p>Every method here fits the layer-wise objective $\Vert WX - \hat WX\Vert^2$, which treats all output dimensions and all calibration tokens equally. End-to-end methods (PV-tuning, QAT, QAD) consistently do better below 3 bits. Is the remaining gap at 4 bits “free” — reachable with a better layer-wise objective — or does it require seeing the whole network?</p>
 </div>
 
 ## Key Takeaways
 
 - Weight-only quantization speeds memory-bound decode and makes models fit; it does not reduce math.
-- The shared objective is the layer output error; its Hessian XXᵀ couples input channels, which rounding to nearest ignores.
-- GPTQ quantizes column by column and compensates with the Cholesky factor of H⁻¹; act-order and lazy block updates make it accurate and fast.
+- The shared objective is the layer output error; its Hessian $XX^\top$ couples input channels, which rounding to nearest ignores.
+- GPTQ quantizes column by column and compensates with the Cholesky factor of $H^{-1}$; act-order and lazy block updates make it accurate and fast.
 - AWQ scales up the input channels with large activations so their weights round more finely; a one-parameter grid search per layer.
 - HQQ is calibration-free and fast; SpQR and SqueezeLLM keep a sparse set of sensitive weights in FP16.
 - Below 3 bits, incoherence (Hadamard) plus vector/trellis/additive codebooks (QuIP#, QTIP, AQLM) win; GGUF k-quants and EXL2/EXL3 make fractional bit-rates practical.
@@ -515,15 +515,15 @@ oneshot(model="meta-llama/Llama-3.1-8B-Instruct", dataset="open_platypus", recip
 ## Check Yourself
 
 <details class="check"><summary>Why can GPTQ use one inverse Hessian for every row of W?</summary>
-<p>H = XXᵀ depends only on the inputs, which every output row shares. Quantizing all rows column by column in the same order means each row’s OBS update uses the same H⁻¹ (and its Cholesky factor), so the cost is O(d_in³) once rather than per row.</p></details>
+<p>$H = XX^\top$ depends only on the inputs, which every output row shares. Quantizing all rows column by column in the same order means each row’s OBS update uses the same $H^{-1}$ (and its Cholesky factor), so the cost is $O(d_{\text{in}}^3)$ once rather than per row.</p></details>
 <details class="check"><summary>What does act-order change, and what does it cost at inference?</summary>
-<p>It quantizes the columns with the largest diag(H) first, while many unquantized columns remain to absorb their errors. If groups follow the permuted order, the kernel needs a per-column group index (g_idx) gather; “static groups” compute group scales in the original order to avoid that cost.</p></details>
+<p>It quantizes the columns with the largest $\operatorname{diag}(H)$ first, while many unquantized columns remain to absorb their errors. If groups follow the permuted order, the kernel needs a per-column group index (<code>g_idx</code>) gather; “static groups” compute group scales in the original order to avoid that cost.</p></details>
 <details class="check"><summary>AWQ scales salient input channels by s &gt; 1. Why does that reduce their error if the grid also stretches?</summary>
 <p>With group-wise scales, the group’s scale is set by its maximum. Scaling a few channels up makes their weights larger relative to the grid step, so their relative rounding error falls by ~1/s, while the other weights in the group lose a little resolution — a good trade when the scaled channels carry most of the output energy (large activations).</p></details>
 <details class="check"><summary>What is the bits-per-weight of Q4_K, and where does the half bit go?</summary>
 <p>144 bytes per 256 weights = 4.5 bpw: 128 bytes of 4-bit codes, 12 bytes of 6-bit sub-block scales and mins (8 sub-blocks of 32), and 4 bytes for the FP16 super-block scale and min.</p></details>
 <details class="check"><summary>Why do vector quantizers beat scalar ones at the same bits per weight?</summary>
-<p>A d-dimensional codebook can place its 2^(bd) points to fill space more efficiently (granular gain — e.g. the E8 lattice) and to follow the joint distribution (shaping gain), rather than being restricted to a Cartesian product of scalar grids. The gain grows with dimension; QTIP’s trellis reaches very high effective dimension cheaply.</p></details>
+<p>A $d$-dimensional codebook can place its $2^{bd}$ points to fill space more efficiently (granular gain — e.g. the E8 lattice) and to follow the joint distribution (shaping gain), rather than being restricted to a Cartesian product of scalar grids. The gain grows with dimension; QTIP’s trellis reaches very high effective dimension cheaply.</p></details>
 <details class="check"><summary>GPTQ needs a Hessian of the layer inputs. What are the “inputs” of a 3×3 convolution with 64 input channels, and of a depthwise one?</summary>
 <p>For the standard convolution, each output value is a dot product of 64·9 = 576 weights with a flattened patch, so the Hessian is 576×576 and shared by all output channels. For the depthwise one, each channel sees only its own 9 inputs, so there is one 9×9 Hessian per channel.</p></details>
 

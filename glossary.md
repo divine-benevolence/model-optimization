@@ -13,7 +13,7 @@ wide: true
 <div class="glossary" markdown="1">
 
 Absmax
-: The largest absolute value in a tensor or group; the simplest way to set a symmetric scale, $s = \max|x| / q_{\max}$. [Ch 3](03_quantization_fundamentals.md)
+: The largest absolute value in a tensor or group; the simplest way to set a symmetric scale, $s = \max\vert x\vert/ q_{\max}$. [Ch 3](03_quantization_fundamentals.md)
 
 Accumulator
 : The wider register that holds running sums in a low-precision dot product (INT32 for INT8 MACs). Its width bounds how long a dot product can be before overflow. [Ch 2](02_number_formats.md)

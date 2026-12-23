@@ -42,6 +42,9 @@ jobs:
       - name: Lab and instrument tests
         run: node tools/test_labs.js _site/assets/data/techniques.json
 
+      - name: Every formula renders
+        run: node tools/test_math.js _site
+
   snippets:
     # Re-runs every executable Python block and reports blocks whose printed output no longer matches.
     # Library versions can shift low-order digits, so this job informs rather than blocks.
