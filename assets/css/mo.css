@@ -612,7 +612,7 @@ a.chip:hover { border-color: var(--acc); color: var(--acc); }
 .prose ul.takeaways li::before { content: counter(tk, decimal-leading-zero); position: absolute; left: .9rem; top: .78rem; font-family: var(--f-mono); font-size: .72rem; color: var(--acc); }
 details.check { margin: .55rem 0; border: 1px solid var(--rule); border-radius: var(--r-s); background: var(--surface); counter-increment: chk; }
 .prose { counter-reset: sec fig plate algo chk; }
-details.check summary { cursor: pointer; list-style: none; padding: .7rem .95rem .7rem 3rem; position: relative; font-family: var(--f-ui); font-size: .92rem; font-weight: 550; color: var(--ink); }
+details.check summary { cursor: pointer; list-style: none; padding: .7rem 2.4rem .7rem 3rem; position: relative; font-family: var(--f-ui); font-size: .92rem; font-weight: 550; color: var(--ink); }
 details.check summary::-webkit-details-marker { display: none; }
 details.check summary::before { content: "Q" counter(chk); position: absolute; left: .95rem; top: .78rem; font-family: var(--f-mono); font-size: .7rem; font-weight: 400; color: var(--acc); }
 details.check summary::after { content: "+"; position: absolute; right: .95rem; top: .62rem; font-family: var(--f-mono); color: var(--ink-3); }

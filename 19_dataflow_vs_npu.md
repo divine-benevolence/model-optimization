@@ -118,12 +118,12 @@ for an $\text{MH}\times\text{MW}$ weight matrix. Throughput is set by the slowes
 <figcaption><span class="algo-no">Algorithm</span><span class="algo-title">Balancing a dataflow pipeline by folding</span></figcaption>
 <div class="algo-body">
 <div class="algo-code">
-<div class="algo-sig"><b>in</b>layers ℓ with MACs per input Mℓ, weight/activation bits, resource budget B, cost per MAC lane c(w, a)</div>
+<div class="algo-sig"><b>in</b>layers ℓ with MACs per input M_ℓ, weight/activation bits, resource budget B, cost per MAC lane c(w, a)</div>
 <ol class="algo-lines">
 <li data-s="0" data-note="Start fully folded: one lane per layer — tiny, slow.">PE_ℓ ← 1 ;  SIMD_ℓ ← 1 for all ℓ</li>
 <li data-s="1" data-note="The pipeline runs at the speed of its slowest stage.">repeat:  ℓ* ← argmax_ℓ cycles_ℓ <i>▷ the bottleneck</i></li>
-<li class="i1" data-s="1" data-note="Unfold the bottleneck: increase SIMD (or PE) to the next divisor of its matrix dimensions — parallelism must divide the work evenly.">raise SIMDℓ* or PEℓ* to the next divisor</li>
-<li class="i1" data-s="1" data-note="Lane cost grows with operand widths — narrower bits buy more lanes for the same budget.">if Σℓ PEℓ·SIMDℓ·c(wℓ, aℓ) > B: undo and stop</li>
+<li class="i1" data-s="1" data-note="Unfold the bottleneck: increase SIMD (or PE) to the next divisor of its matrix dimensions — parallelism must divide the work evenly.">raise SIMD_ℓ* or PE_ℓ* to the next divisor</li>
+<li class="i1" data-s="1" data-note="Lane cost grows with operand widths — narrower bits buy more lanes for the same budget.">if Σ_ℓ PE_ℓ·SIMD_ℓ·c(w_ℓ, a_ℓ) > B: undo and stop</li>
 <li data-s="1" data-note="Result: stage times as equal as the budget allows. Throughput = clock / II.">II ← max_ℓ cycles_ℓ ;  throughput ← f_clk / II</li>
 </ol>
 <div class="algo-sig"><b>out</b>per-layer PE/SIMD — a balanced pipeline</div>

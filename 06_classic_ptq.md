@@ -158,12 +158,12 @@ re-estimated     : BN output mean |mu| 0.011, std 1.002
 <figcaption><span class="algo-no">Algorithm</span><span class="algo-title">ZeroQ: distilled calibration data</span></figcaption>
 <div class="algo-body">
 <div class="algo-code">
-<div class="algo-sig"><b>in</b>trained network with BN layers ℓ = 1…L storing (μℓ, σℓ²); batch size B; steps T</div>
+<div class="algo-sig"><b>in</b>trained network with BN layers ℓ = 1…L storing (μ_ℓ, σ_ℓ²); batch size B; steps T</div>
 <ol class="algo-lines">
 <li data-note="Random Gaussian images of the input shape are the starting point.">x ← 𝒩(0, I) of shape (B, 3, H, W)</li>
 <li data-note="Gradient descent on the input, not the weights.">for t ← 1 … T:</li>
-<li class="i1" data-note="Forward pass; at each BN layer record the mean and variance of its input over the batch.">forward x; collect (μ̃ℓ, σ̃ℓ²) at every BN input</li>
-<li class="i1" data-note="Statistics-matching loss: the synthetic batch should look, to every BN layer, like the training data did.">ℒ ← Σℓ ‖μ̃ℓ − μℓ‖² + ‖σ̃ℓ − σℓ‖²</li>
+<li class="i1" data-note="Forward pass; at each BN layer record the mean and variance of its input over the batch.">forward x; collect (μ̃_ℓ, σ̃_ℓ²) at every BN input</li>
+<li class="i1" data-note="Statistics-matching loss: the synthetic batch should look, to every BN layer, like the training data did.">ℒ ← Σ_ℓ ‖μ̃_ℓ − μ_ℓ‖² + ‖σ̃_ℓ − σ_ℓ‖²</li>
 <li class="i1" data-note="Update the inputs.">x ← x − η ∇ₓℒ</li>
 <li data-note="Use x for range calibration and for per-layer sensitivity (ZeroQ also uses it to pick mixed precision).">calibrate quantizers on x</li>
 </ol>
