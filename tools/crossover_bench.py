@@ -200,7 +200,7 @@ def fp4(x, block=16):
     s = y.abs().amax(-1, keepdim=True).clamp(min=1e-12) / 6
     e = torch.floor(torch.log2(s)); s = torch.round(s / 2 ** e * 8) / 8 * 2 ** e
     mid = (E2M1[1:] + E2M1[:-1]) / 2
-    z = E2M1[torch.bucketize((y / s).abs(), mid)] * torch.sign(y) * s
+    z = E2M1[torch.bucketize((y / s).abs().contiguous(), mid)] * torch.sign(y) * s
     return z.flatten(-2)[..., :d]
 
 
@@ -232,11 +232,11 @@ class ActQ:
     def pre(self, x):
         c = 1 if x.dim() == 4 else -1
         if self.smooth is not None: x = x / self.smooth.view([-1 if i == c % x.dim() else 1 for i in range(x.dim())])
-        if self.mode == "hadamard": x = had(x.movedim(c, -1)).movedim(-1, c)
+        if self.mode == "hadamard": x = had(x.movedim(c, -1) * signs(x.shape[c])).movedim(-1, c)
         return x
     def post(self, x):
         c = 1 if x.dim() == 4 else -1
-        if self.mode == "hadamard": x = had(x.movedim(c, -1)).movedim(-1, c)
+        if self.mode == "hadamard": x = (had(x.movedim(c, -1)) * signs(x.shape[c])).movedim(-1, c)
         if self.smooth is not None: x = x * self.smooth.view([-1 if i == c % x.dim() else 1 for i in range(x.dim())])
         return x
     def __call__(self, m, inp):
@@ -247,6 +247,11 @@ class ActQ:
         n = 2 ** self.bits - 1
         y = self.pre(x)
         return (self.post((torch.clamp(torch.round(y / self.s) + self.z, 0, n) - self.z) * self.s),)
+
+
+def signs(d):
+    """Random sign flips. Without them the positive mean of ReLU outputs adds up in the first coefficient and makes a new outlier."""
+    return 2. * torch.randint(0, 2, (d,), generator=torch.Generator().manual_seed(d)) - 1
 
 
 def had(x):

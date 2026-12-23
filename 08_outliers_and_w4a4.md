@@ -278,7 +278,7 @@ The methods of this chapter were designed for a specific illness: a few activati
 - **Vision transformers do.** They have LayerNorm, attention and residual streams, and they develop outlier channels like an LLM.
 - **Modern CNNs sit in between.** ConvNeXt has LayerNorm and GELU. Treat it as a ViT when you choose a quantizer.
 
-We quantized the activations of two CNNs to 4 bits in four ways. The weights are at 8 bits or untouched, so this isolates the activation side.
+We quantized the activations of two CNNs to 4 bits in four ways. The weights stay in FP32, except in the SmoothQuant row, where they are INT8 because the method rescales them. The first and last layers get 8-bit activations. So this isolates the activation side.
 
 {% include xres.html rows="a4-static,a4-smoothquant,a4-hadamard,a4-nvfp4-style" cap="Four-bit activations on CNNs" %}
 
@@ -290,6 +290,25 @@ We quantized the activations of two CNNs to 4 bits in four ways. The weights are
 | Block-scaled FP4 (NVFP4) | W4A4 | works by containment. Needs a matrix-multiply engine that supports it, so pointwise layers fit and depthwise ones do not | good fit on Blackwell |
 | Per-token dynamic scale | A8, A4 | the counterpart is a per-image scale; most NPUs do not allow it | natural |
 | KV-cache quantization | K8 to K2 | nothing to cache. The nearest relative is quantized state in streaming audio CNNs | only in vision-language decoders |
+
+One detail decides whether a rotation works at all on ReLU networks. The first row of a Hadamard matrix is all ones, so it adds up the whole vector. Post-ReLU values are all positive, and their sum becomes one huge coefficient: the rotation *creates* an outlier. Random sign flips before the rotation remove the problem (that is the “random” in “random Hadamard” above). We made this mistake in our first run of the experiment above.
+
+```python
+import numpy as np
+from scipy.linalg import hadamard
+rng = np.random.default_rng(0); d = 256
+x = np.maximum(rng.standard_normal((2000, d)), 0); H = hadamard(d) / np.sqrt(d); D = rng.choice([-1, 1], d)
+def err(v):                                                          # one static 4-bit scale for the whole tensor, best clip
+    m = np.abs(v).max(); return min(((np.clip(np.round(v / (m * c / 7)), -8, 7) * m * c / 7 - v) ** 2).mean() for c in np.linspace(.05, 1, 60)) / (v ** 2).mean()
+for n, v in (("no rotation, signed grid", x), ("Hadamard", x @ H), ("random signs + Hadamard", (x * D) @ H)):
+    print(f"{n:26s} max / rms {np.abs(v).max() / np.sqrt((v ** 2).mean()):5.1f}   relative error {err(v):.4f}")
+```
+
+```text
+no rotation, signed grid   max / rms   6.7   relative error 0.0129
+Hadamard                   max / rms  11.6   relative error 0.0990
+random signs + Hadamard    max / rms   4.9   relative error 0.0120
+```
 
 **The direction back.** Two CNN habits help LLM work on fixed-function hardware. First, a *static* activation range per tensor is what an NPU needs, and decades of CNN calibration (percentile, MSE, moving average) apply once a rotation has removed the outliers. Second, unsigned grids: any activation after a ReLU or squared-ReLU has only one sign, and using a signed grid for it wastes one bit.
 
