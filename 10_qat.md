@@ -244,7 +244,7 @@ The second row shows why this has to be training and not post-processing: at 16 
 
 {% include spec.html id="bnn" %}
 
-With weights and activations in {−1, +1}, a dot product of 64 values is one XNOR and one population count. **XNOR-Net** (Rastegari et al., 2016) added a real-valued scale per channel. **ReActNet** (Liu et al., 2020) added learned shifts before the sign function and distillation, and reached 69.4 % ImageNet top-1 (reported), about the level of a full-precision ResNet-18. The first and last layers stay at 8 bits.
+With weights and activations in {−1, +1}, a dot product of 64 values is one XNOR and one population count. **XNOR-Net** (Rastegari et al., 2016) added a real-valued scale per channel. **ReActNet** (Liu et al., 2020) added learned shifts before the sign function and distillation, and reached 69.4 % ImageNet top-1 (reported), about the level of a full-precision ResNet-18. The first and last layers stay at 8 bits. **RBNN** (Lin et al., 2020) rotates the full-precision weights towards their binary version during training and reports 59.9 % top-1 on ResNet-18. The rotation stays in the training script, so nothing is added at inference. [Chapter 8](08_outliers_and_w4a4.md#rotations-on-cnns) compares it with the rotations used on LLMs.
 
 ```python
 import numpy as np
@@ -442,6 +442,7 @@ exact: 11.00 | round-to-nearest: 1.00 (every update lost) | stochastic rounding:
 | Additive Powers-of-Two Quantization | Li et al., ICLR 2020 | [arXiv:1909.13144](https://arxiv.org/abs/1909.13144) | APoT levels |
 | A2Q: Accumulator-Aware Quantization | Colbert et al., ICCV 2023 | [arXiv:2308.13504](https://arxiv.org/abs/2308.13504) | Overflow guarantee through the ℓ1 norm |
 | XNOR-Net | Rastegari et al., ECCV 2016 | [arXiv:1603.05279](https://arxiv.org/abs/1603.05279) | Binary weights and activations |
+| Rotated Binary Neural Network (RBNN) | Lin et al., NeurIPS 2020 | [arXiv:2009.13055](https://arxiv.org/abs/2009.13055) | Rotating weights before binarization |
 | ReActNet | Liu et al., ECCV 2020 | [arXiv:2003.03488](https://arxiv.org/abs/2003.03488) | Learned shifts, 69.4 % top-1 |
 
 ---

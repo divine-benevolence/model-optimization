@@ -203,16 +203,19 @@ In a transformer, the residual stream is written by linear layers and read throu
 | Method | Kind of rotation | Folded into weights | Left in the graph | Cost of the extra operations (reported) |
 |---|---|---|---|---|
 | **SpinQuant**, R1 and R2 only | learned, dense | residual stream (R1), value to output projection (R2) | **nothing** | none |
-| **SpinQuant**, R1 to R4 | R1, R2 learned; R3, R4 Hadamard | R1, R2, and the inverse of R4 | Hadamard on queries and keys (R3, only for a quantized KV cache) and before the down-projection (R4) | small with a fast Hadamard kernel |
+| **SpinQuant**, R1 to R4 | R1, R2 learned; R3, R4 Hadamard | R1, R2, and the inverse of R4 | Hadamard on queries and keys (R3, only for a quantized KV cache) and before the down-projection (R4) | about 8 % of the network latency |
 | **QuaRot** | fixed random Hadamard | residual stream | Hadamard before the down-projection, on queries and keys, and across heads before the output projection | at most 7 % on the down-projection layer; the FlatQuant authors measured a 26 % slowdown overall |
 | **OSTQuant** | learned rotation and scaling | residual stream, value path | Hadamard on queries and keys and before the down-projection; scaling vectors after RMSNorm | slightly slower than SpinQuant |
 | **DuQuant** | block-diagonal rotation plus channel permutation | inverses only | rotation and permutation of the activations | 1.5–1.8 % with rotations only, about 9 % with the permutation |
-| **FlatQuant** | learned invertible matrix, not strictly a rotation, as a Kronecker product of two small ones | inverses only | two small matrix products per transformed tensor | 2.6 % of the operations; 7 % slowdown |
+| **FlatQuant** | learned invertible matrix, not strictly a rotation, as a Kronecker product of two small ones | inverses only | two small matrix products for each of five tensors per layer | 2.6 % of the operations; 7 % slowdown |
 | **ButterflyQuant** | learned Givens rotations in a butterfly pattern | inverses only | a fast transform, $O(d \log d)$ | – |
 | **QuIP#, QTIP** | random Hadamard, for the *weights* | both weight-side halves | one Hadamard before and one after **every** linear layer | needs a fast kernel; input side alone is usually enough |
 | **Block rotation for MXFP4** | one small rotation per 64 or 128 channels | inverses only | one block-wise product before each quantizer | near zero once fused with the quantizer kernel; an extra memory pass if not |
-| **Grouped Hadamard** (ViT) | Hadamard in groups of 64 channels | the inverse | one group-wise transform before the second MLP layer | – |
+| **Grouped Hadamard** (ViT) | Hadamard in groups of 64 channels | the inverse | one group-wise transform before the second MLP layer, run inside the kernel of the first | 0.7–2.3 % of the encoder latency |
+| **HQ-DM** (diffusion U-Nets, convolutions included) | Hadamard on the activation only | nothing | one Hadamard before the quantizer and one after it, ahead of the integer convolution | more than 10 % faster than rotating the weights as well |
 | **ConvRot** (diffusion transformers) | group-wise regular Hadamard | the inverse | runs inside a fused 4-bit linear layer | – |
+
+SpinQuant’s authors state the difference plainly. The variant with R1 and R2 “merges rotation matrices into pre-trained weights without altering the network architecture”. For the other two: “Given that R3 and R4 are online rotation operations, meaning they cannot be absorbed into the weight matrix, we retain them as Hadamard matrices.” ([Liu et al., 2024](https://arxiv.org/abs/2405.16406)) The ConvRot authors describe the price: “the extra rotation operations bring non-negligible overhead that offsets part of the speedup” ([2025](https://arxiv.org/abs/2512.03673)).
 
 Three practical rules follow.
 
@@ -371,6 +374,7 @@ random signs + Hadamard    max / rms   4.9   relative error 0.0120
 |---|---|---|---|---|
 | Linear bottleneck: projection → (add) → expansion | MobileNetV2, MobileNetV3, EfficientNet | yes | yes | **0** |
 | ReLU, then a standard or pointwise convolution | every convolution in a ResNet after the first | no | yes | 1 per layer |
+| The same tensor, quantized *before* its ReLU | the scheme of Chmiel et al. below | yes, into convolution and BatchNorm | no, the ReLU comes next | 1 per layer |
 | ReLU, then a depthwise convolution | MobileNet, EfficientNet | no | no, a depthwise layer cannot mix channels | 2 per layer |
 | Shortcut with a ReLU after the addition | ResNet stages | no | yes | 1 per reading layer |
 
@@ -430,7 +434,34 @@ The baseline differs slightly from the table above because this script draws its
 | FlatQuant | yes, but for 144 channels its two 12×12 matrices cost as much as the 144 → 24 projection itself | 2 small products per layer |
 | QuIP# | yes, if the rotation mixes channels only and not kernel positions | 2 per layer |
 
-These placements follow from the algebra above. We found no published study of these methods on ReLU CNNs, only on vision and diffusion transformers. If you want to try one, start with the free case: rotate the bottlenecks of a MobileNet or EfficientNet, and check that the exported graph has not grown. `tools/cnn_rotations.py` in this repository does exactly that.
+#### What the papers say
+
+Rotations are older in CNNs than in LLMs, under other names. They do work there, but for other goals than 4-bit PTQ.
+
+| Work | Network | What is rotated | Effective? | Extra operations |
+|---|---|---|---|---|
+| RBNN, Rotated Binary Neural Network (Lin et al., NeurIPS 2020) | ResNet-18, ResNet-34, ImageNet, 1-bit | weights, during training | **yes**: 59.9 % top-1 against 58.1 % for IR-Net on ResNet-18 (reported) | none: only the binary weights ship |
+| Feature Map Transform Coding (Chmiel et al., 2019) | ResNet, MobileNetV2, Inception, ImageNet | activations, by PCA over channels | **yes, for compression**: about 40 % less memory traffic than 8 bits without accuracy loss (reported) | one 1×1 convolution per layer, and an entropy coder |
+| HQ-DM (Mao et al., 2025) | diffusion U-Nets with convolutions, W4A4 | activations, by Hadamard | **yes, with training**: Inception Score 12.8 % above the previous best (reported) | two per layer |
+| Grouped Hadamard (Yang et al., 2026) | vision transformers, W4A4 | activations | **mixed**: a full-width Hadamard gained 1.1 points on DeiT-S and lost 4.7 on ViT-S; the grouped version improved all 28 cases (reported) | one per block |
+| This chapter | ResNet-18, MobileNetV2, A4 | activations | **not clearly**: one to two points with a learned, folded rotation; losses with online ones | 0, or 1 to 2 per layer |
+
+On the question of extra operations, the CNN authors reached the same conclusions as the algebra above:
+
+> “It may be not appropriate to apply our rotation to the activation vector since it will add the computation in the inference.”
+> — [Lin et al., 2020](https://arxiv.org/abs/2009.13055), on why RBNN rotates weights only
+
+> “For 1 × 1 convolutions the overhead is higher: the transformation requires as much computation as the convolution itself. […] In the case of grouped convolutions, it is impossible to fold the transformation inside the convolution.”
+> — [Chmiel et al., 2019](https://arxiv.org/abs/1905.10830)
+
+And on whether it helps:
+
+> “[…] rotations turn out to be unstable: they help some models and lose much accuracy on others.”
+> — [Yang et al., 2026](https://arxiv.org/abs/2611.37100), on vision transformers
+
+**Why the goal matters.** Transform coding wants to *concentrate* the energy in a few channels, because its entropy coder then spends few bits on the rest. PCA does that. Quantization with one shared 4-bit scale wants the opposite: energy spread evenly, so that no channel sets the range. BatchNorm has already done most of that work in a CNN. A success of the first kind is therefore no evidence for the second.
+
+**What is missing.** We found no published test of QuaRot- or SpinQuant-style rotations for 4-bit PTQ on ReLU CNNs such as ResNet or MobileNet. Our own runs are small. That makes it an open question worth a proper experiment, not a settled “no”. If you want to try one, start with the free case: rotate the bottlenecks of a MobileNet or EfficientNet, and check that the exported graph has not grown. `tools/cnn_rotations.py` in this repository does exactly that.
 
 **The direction back.** Two CNN habits help LLM work on fixed-function hardware. First, a *static* activation range per tensor is what an NPU needs, and decades of CNN calibration (percentile, MSE, moving average) apply once a rotation has removed the outliers. Second, unsigned grids: any activation after a ReLU or squared-ReLU has only one sign, and using a signed grid for it wastes one bit.
 
@@ -490,6 +521,9 @@ These placements follow from the algebra above. We found no published study of t
 | ButterflyQuant | 2025 | [arXiv:2509.09679](https://arxiv.org/abs/2509.09679) | Learned butterfly rotations |
 | ConvRot | 2025 | [arXiv:2512.03673](https://arxiv.org/abs/2512.03673) | Group-wise rotation inside a 4-bit linear layer |
 | Production-Ready MXFP4 Online Rotation | AMD, 2026 | [blog](https://rocm.blogs.amd.com/software-tools-optimization/mxfp4-fused-rotation/README.html) | Online block rotation fused with the quantizer |
+| Rotated Binary Neural Network (RBNN) | Lin et al., NeurIPS 2020 | [arXiv:2009.13055](https://arxiv.org/abs/2009.13055) | Rotating CNN weights before binarization |
+| Feature Map Transform Coding for Energy-Efficient CNN Inference | Chmiel, Baskin et al., 2019 | [arXiv:1905.10830](https://arxiv.org/abs/1905.10830) | PCA rotation of CNN activations, and where it folds |
+| HQ-DM | Mao et al., 2025 | [arXiv:2512.05746](https://arxiv.org/abs/2512.05746) | Hadamard on activations ahead of integer convolutions |
 | Localizing and Fixing the Instability of Hadamard Rotations on 4-bit Vision Transformers | 2026 | [arXiv:2611.37100](https://arxiv.org/abs/2611.37100) | SmoothQuant against rotations on ViTs at W4A4 |
 | Four Over Six | 2025 | [arXiv:2512.02010](https://arxiv.org/abs/2512.02010) | Two candidate block scales |
 | SOAR | 2026 | [arXiv:2605.12245](https://arxiv.org/abs/2605.12245) | Joint scale optimisation for NVFP4 |
