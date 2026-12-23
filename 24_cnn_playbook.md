@@ -98,6 +98,10 @@ What to expect from our own runs, on {{ site.data.crossover.resnet18.images }} i
 
 W4A8 roughly halves the file compared with INT8. It speeds things up only if the NPU has a real 4-bit weight path. W4A4 without training cost a few points on ResNet-18 and many on MobileNetV2, and the full ImageNet task is harder than this subset. Plan QAT if you need it.
 
+<div class="callout note"><span class="ct">Side note: a small experiment of ours</span>
+We also tried refitting each layer’s weights to cancel the rounding noise of its input, which adds no operations (<a href="https://arxiv.org/abs/2407.06794">ERQ</a> does this for vision transformers). On image classes not used for calibration, it helped ResNet-18 with 3-bit activations (57.9 → 64.1 %) and hurt MobileNetV2 with 4-bit ones (67.9 → 62.9 %), both compared with bias correction. Weights stayed in float, on three class splits of 1,000 images. We do not recommend it as a general step.
+</div>
+
 ## Step 5 — Make the network smaller
 
 Bits reduce the cost of each operation. If you need more than that, remove operations.
@@ -171,6 +175,7 @@ An accuracy report shows none of these. Profile on the device.
 | MobileNetV2 | Sandler et al., CVPR 2018 | [arXiv:1801.04381](https://arxiv.org/abs/1801.04381) | Architecture counted in step 1 |
 | A White Paper on Neural Network Quantization | Nagel et al., 2021 | [arXiv:2106.08295](https://arxiv.org/abs/2106.08295) | The INT8 debugging order |
 | Why Sub-4-Bit Vision CNNs Collapse | 2026 | [arXiv:2611.23445](https://arxiv.org/abs/2611.23445) | Unpacking slowdowns on CPUs |
+| ERQ | Zhong et al., ICML 2024 | [arXiv:2407.06794](https://arxiv.org/abs/2407.06794) | Refitting weights against activation rounding noise |
 | DepGraph | Fang et al., CVPR 2023 | [arXiv:2301.12900](https://arxiv.org/abs/2301.12900) | Group channel pruning |
 | Channel-wise Knowledge Distillation | Shu et al., ICCV 2021 | [arXiv:2011.13256](https://arxiv.org/abs/2011.13256) | Recovery for dense prediction |
 | TensorRT documentation | NVIDIA | [docs](https://docs.nvidia.com/deeplearning/tensorrt/) | Q/DQ placement |
