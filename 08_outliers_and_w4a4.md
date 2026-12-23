@@ -36,6 +36,8 @@ SmoothQuant (Xiao et al., 2022) rescales each input channel $j$: divide the acti
 
 $$s_j = \frac{\max_t |X_{tj}|^{\alpha}}{\max_k |W_{jk}|^{1-\alpha}},\qquad \alpha \approx 0.5 \text{ (0.75–0.85 for models with stronger outliers).}$$
 
+{% include pfig.html id="smooth" %}
+
 <figure class="algo" data-fig="smooth" data-intro="SmoothQuant for one linear layer fed by a LayerNorm. Offline, calibration-only, closed-form.">
 <figcaption><span class="algo-no">Algorithm</span><span class="algo-title">SmoothQuant</span></figcaption>
 <div class="algo-body">
@@ -100,6 +102,8 @@ ZeroQuant (Yao et al., 2022) established the hardware-friendly recipe that LLM s
 
 If per-input-channel scales are impossible but group scales along the contraction dimension are possible (they are, with a group-wise GEMM), then put channels with similar ranges *in the same group*. RPTQ (Yuan et al., 2023) clusters activation channels by their (min, max) on calibration data with k-means, reorders the channels so that each cluster is contiguous, and gives each cluster its own scale. The permutation is folded into the producer’s output ordering and the consumer’s weight rows, so no gather runs at inference. Atom (2023) combined reordering with mixed precision — keep the outlier cluster in INT8, the rest in INT4.
 
+{% include pfig.html id="rptq" %}
+
 ## OmniQuant: learn the transform and the clip
 
 {% include spec.html id="omni" %}
@@ -116,6 +120,8 @@ Because the transforms are folded, the deployed model is an ordinary quantized m
 {% include spec.html id="quarot" %}
 
 An outlier is energy concentrated in a few coordinates. An **orthogonal rotation** $Q$ preserves energy ($\Vert xQ\Vert= \Vert x\Vert$) but, if $Q$ is “incoherent” — a random Hadamard matrix is the canonical choice — spreads each coordinate’s energy evenly over all coordinates. A vector with one entry of 100 and 4095 entries of 1 becomes 4096 entries of magnitude ≈ 1.8: quantizable.
+
+{% include pfig.html id="quarot" %}
 
 The trick that makes this free is **computational invariance** (SliceGPT, 2024): in a pre-norm transformer with RMSNorm, the residual stream can be rotated by any orthogonal $Q$ if the RMSNorm scale is first folded into the next weights, because $\operatorname{RMSNorm}(xQ) = \operatorname{RMSNorm}(x)\,Q$ when $\Vert xQ\Vert= \Vert x\Vert$. Every weight reading the residual stream absorbs $Q^\top$ on its input side; every weight writing it absorbs $Q$ on its output side. **QuaRot** (Ashkboos et al., 2024) applies such a rotation to the residual stream, adds **online** Hadamard transforms where a rotation cannot be folded — before the down-projection (its input is not on the residual stream) and on the keys and values for the KV cache — and then quantizes everything, weights with GPTQ, to 4 bits.
 
@@ -170,6 +176,10 @@ Not all rotations are equal: the variance of W4A4 accuracy across *random* Hadam
 {% include spec.html id="flat" %}
 
 The 2024–25 generation generalises further. **DuQuant** combines block-diagonal rotations with a zig-zag channel permutation to redistribute outliers between blocks; **FlatQuant** learns a per-layer *affine* transform decomposed as a Kronecker product of two small matrices (cheap to apply online) that flattens both weight and activation distributions; **OSTQuant** learns orthogonal-plus-scaling transforms with a KL-top loss. FlatQuant reported under 1 % accuracy drop for W4A4 on Llama-3-70B. These are the strongest *integer* W4A4 methods; most production stacks in 2026 nevertheless moved to FP4 instead.
+
+{% include pfig.html id="duquant" %}
+
+{% include pfig.html id="flat" %}
 
 ## Does a rotation add operations to the graph? {#rotation-operations}
 

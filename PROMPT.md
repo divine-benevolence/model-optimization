@@ -98,3 +98,9 @@ Open a few pages in all three themes and at phone width (no horizontal page scro
 - Inside `$…$` in Markdown use `\Vert`, `\vert`, `\lbrace`, `\rbrace`. kramdown eats `\|` and `\{`, and a bare `|` turns the paragraph into a table.
 - In algorithm lines, step notes and `_data/techniques.yml` write `a_j`, `W_{ℓ,b}`, `a^α`, `2^(b−1)`. `assets/js/mo-math.js` typesets them. Put identifiers with underscores in `<code>`.
 - `node tools/test_math.js _site` checks every formula and runs in CI.
+
+## Figures from papers
+
+- `{% include pfig.html id="quarot" %}` shows a figure from the original paper; data in `_data/paper_figures.yml`, files in `assets/img/papers`.
+- Copy a figure only when its source publishes it under a licence that allows it (MIT, Apache-2.0, BSD, CC BY). Append the licence to `assets/img/papers/LICENSES.txt`. Otherwise draw our own diagram and link to the paper.
+- Write our own caption that says what to look at, and an `alt` text that carries the same information.

@@ -237,6 +237,8 @@ Removing whole output channels makes every tensor smaller and dense, so the spee
 
 Removing channel 3 from one convolution is easy. Removing it from a ResNet is not: a shortcut adds this tensor to another one, so the other layer must lose channel 3 as well, and so must every BatchNorm and every consumer. Writing these rules by hand for each architecture is where most structured-pruning projects fail. **DepGraph** (Fang et al., 2023) derives them. Every layer has an input side and an output side; connect sides that must stay equal, and each connected component is a group to prune as one unit.
 
+{% include pfig.html id="depgraph" %}
+
 ```python
 # A small dependency grouper: union-find over the (layer, side) dimensions of one residual stage
 layers = {"stem": "conv", "bn0": "bn", "a.conv1": "conv", "a.bn1": "bn", "a.conv2": "conv", "a.bn2": "bn", "head": "linear"}

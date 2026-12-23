@@ -1,0 +1,6 @@
+{%- comment -%} A figure from the original paper, reproduced under its repository licence. Usage: {% include pfig.html id="quarot" %} — data in _data/paper_figures.yml {%- endcomment -%}
+{%- assign f = site.data.paper_figures[include.id] -%}
+<figure class="pfig{% if f.w < 700 %} pfig-s{% endif %}" id="paper-figure-{{ include.id }}">
+<a class="pfig-img" href="{{ '/assets/img/papers/' | append: f.file | append: '.webp' | relative_url }}" title="Open the figure at full size"><img src="{{ '/assets/img/papers/' | append: f.file | append: '.webp' | relative_url }}" width="{{ f.w }}" height="{{ f.h }}" loading="lazy" alt="{{ f.alt | escape }}"></a>
+<figcaption><span class="pfig-k">From the paper</span> {{ f.read }} <span class="pfig-c">Figure: {{ f.by }}, <a href="https://arxiv.org/abs/{{ f.paper }}">arXiv:{{ f.paper }}</a>, from <a href="https://github.com/{{ f.repo }}">{{ f.repo }}</a> (<a href="{{ '/assets/img/papers/LICENSES.txt' | relative_url }}">{{ f.lic }}</a>).</span></figcaption>
+</figure>

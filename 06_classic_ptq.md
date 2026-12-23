@@ -311,6 +311,8 @@ Layer-wise reconstruction ignores that an error in one layer can be compensated 
 
 **QDrop** (Wei et al., 2022) adds one insight: when reconstructing block *k*, the *activations* that block *k + 1* will see are also quantized, which perturbs the input. Train the rounding to be robust to that perturbation by randomly dropping activation quantization — each element is quantized with probability 0.5 and left in FP otherwise — during reconstruction. The flatter solution generalises better from the calibration set to real data, especially at W2A4 and W4A4.
 
+{% include pfig.html id="qdrop" %}
+
 <figure class="algo">
 <figcaption><span class="algo-no">Algorithm</span><span class="algo-title">Block reconstruction with QDrop (BRECQ-style)</span></figcaption>
 <div class="algo-body">

@@ -419,6 +419,13 @@ body.rf-open .rf { transform: none; visibility: visible; }
 .plate { margin: 2rem 0; padding: 1.25rem 1.25rem 1rem; border: 1px solid var(--rule); border-radius: var(--r); background: var(--surface); counter-increment: fig; }
 .plate > figcaption, .plate > .cap { margin-top: .9rem; font-family: var(--f-ui); font-size: .8rem; line-height: 1.5; color: var(--ink-3); }
 .plate > figcaption::before, .plate > .cap::before { content: "Fig " attr(data-no) " "; font-family: var(--f-mono); font-size: .68rem; color: var(--acc); letter-spacing: .04em; margin-right: .35rem; }
+.pfig { margin: 1.8rem 0; }
+.pfig-img { display: block; padding: .8rem; background: #fff; border: 1px solid var(--rule); border-radius: var(--r); }
+.pfig-img img { display: block; width: 100%; height: auto; }
+.pfig-s .pfig-img img { max-width: 26rem; margin: 0 auto; }
+.pfig > figcaption { margin-top: .65rem; font-family: var(--f-ui); font-size: .84rem; line-height: 1.5; color: var(--ink-2); }
+.pfig-k { font-family: var(--f-mono); font-size: .66rem; text-transform: uppercase; letter-spacing: .08em; color: var(--acc); margin-right: .35rem; }
+.pfig-c { display: block; margin-top: .2rem; font-size: .76rem; color: var(--ink-3); }
 .plate-title { font-family: var(--f-ui); font-weight: 600; font-size: .9rem; color: var(--ink); margin: 0 0 .9rem; }
 .plate svg { display: block; width: 100%; height: auto; }
 .plate .fig { min-height: 4rem; }

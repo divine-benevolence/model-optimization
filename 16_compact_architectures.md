@@ -22,6 +22,8 @@ Every other chapter compresses a model someone else designed. This one is about 
 
 Multi-branch blocks (ResNet, Inception) train better than plain stacks; plain stacks of 3×3 convolutions run faster — one kernel, no branch synchronisation, no extra memory traffic for the residual. **RepVGG** (Ding et al., 2021) gets both: train each block as three parallel branches — 3×3 conv + BN, 1×1 conv + BN, identity + BN — and, after training, **fold** them into a single 3×3 conv. Every branch is linear between the input and the sum, so the fusion is exact: fold each BN into its conv (Chapter 18), pad the 1×1 kernel to 3×3 by putting it in the centre, write the identity as a 3×3 kernel with a 1 at the centre of each channel’s own slice, and add the kernels and biases.
 
+{% include pfig.html id="repvgg" %}
+
 ```python
 import torch, torch.nn as nn
 torch.manual_seed(0)
@@ -210,6 +212,8 @@ For LLMs, NAS appears in narrower forms: searching width/depth configurations fo
 {% include spec.html id="slim" %}
 
 A phone app must run on last year’s flagship and on a five-year-old budget model. Instead of training one network per device, train one that works at every width. **Universally slimmable networks** (Yu & Huang, 2019) sample widths at each training step, always including the smallest and largest (the *sandwich rule*), and distil the full network into the smaller ones. **Once-for-all** (Cai et al., 2020) extends the choice to depth, kernel size and resolution, then searches for the best sub-network per device without retraining. Each width has its own activation statistics, so BatchNorm must be re-estimated for the one you choose ([Chapter 6](06_classic_ptq.md)).
+
+{% include pfig.html id="ofa" %}
 
 The idea returned in LLMs: **MatFormer**, used in Gemma 3n, nests a smaller feed-forward layer inside a larger one, so one checkpoint contains several models.
 

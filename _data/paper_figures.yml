@@ -1,0 +1,42 @@
+# Figures reproduced from the papers' official repositories. Only add one when the repository's licence (MIT, Apache-2.0, BSD, CC BY)
+# allows it; append the licence text to assets/img/papers/LICENSES.txt. Fields: file, w, h, alt, read (our caption), by, paper, repo, lic.
+smooth:
+  { file: smoothquant, w: 1600, h: 481, by: "Xiao et al., ICML 2023", paper: "2211.10438", repo: "mit-han-lab/smoothquant", lic: "MIT",
+    alt: "Four 3D surface plots. The original activation has tall ridges at a few channels; after SmoothQuant it is nearly flat. The original weight is flat; after SmoothQuant it has a few low ridges.",
+    read: "The ridges on the left are outlier channels. SmoothQuant moves part of their height into the weights, so both tensors become easy enough for INT8." }
+awq:
+  { file: awq, w: 1600, h: 367, by: "Lin et al., MLSys 2024", paper: "2306.00978", repo: "mit-han-lab/llm-awq", lic: "MIT",
+    alt: "Three panels. Round-to-nearest gives perplexity 43.2. Keeping one percent of salient weights in FP16 gives 13.0 but is inefficient on hardware. Scaling the salient weights before quantization also gives 13.0.",
+    read: "Panel (b) shows that protecting 1 % of the weights is enough. Panel (c) gets the same perplexity by scaling them, so every weight stays in one low-bit format." }
+quarot:
+  { file: quarot, w: 1600, h: 660, by: "Ashkboos et al., NeurIPS 2024", paper: "2404.00456", repo: "spcl/QuaRot", lic: "Apache-2.0",
+    alt: "Activation value against hidden dimension index, before and with QuaRot. Before, many dimensions spike to about 0.4. With QuaRot, all dimensions stay in one narrow band.",
+    read: "Each spike on the left is an outlier dimension that would stretch a 4-bit scale. After the rotation every dimension has about the same range." }
+duquant:
+  { file: duquant, w: 1600, h: 1106, by: "Lin et al., NeurIPS 2024", paper: "2406.01721", repo: "Hsu1023/DuQuant", lic: "MIT",
+    alt: "DuQuant steps: a block rotation, a zigzag permutation and a second rotation flatten an activation matrix. In the worked example the variance shown beside the matrix falls from 1.65 to 0.175.",
+    read: "One rotation only spreads an outlier inside its block. The permutation deals the remaining large channels out to different blocks, and the second rotation spreads them again." }
+flat:
+  { file: flatquant, w: 1244, h: 373, by: "Sun et al., 2024", paper: "2410.09426", repo: "ruikangliu/FlatQuant", lic: "MIT",
+    alt: "Sorted channel magnitudes for two weight and two activation tensors, comparing the original, per-channel scaling, Hadamard and FlatQuant. The FlatQuant curves are the flattest for activations.",
+    read: "Channels are sorted by magnitude, so a flat line is the ideal. Compare the activation panels (b) and (d): the learned transform is flatter than a fixed Hadamard." }
+rptq:
+  { file: rptq, w: 1600, h: 714, by: "Yuan et al., 2023", paper: "2304.01089", repo: "hahnyuan/RPTQ4LLM", lic: "MIT",
+    alt: "A transformer block with reorderings R1 to R5 marked between the operations. The first reorder is merged into LayerNorm and the weights are reordered to match.",
+    read: "R1 to R5 mark where a channel order is in force. The reordering is folded into the LayerNorm and the weights." }
+qdrop:
+  { file: qdrop, w: 936, h: 306, by: "Wei et al., ICLR 2022", paper: "2203.05740", repo: "wimh966/QDrop", lic: "MIT",
+    alt: "Three loss surfaces around calibrated solutions, named case 1, case 3 and QDrop. The QDrop surface is the widest and flattest bowl.",
+    read: "Loss around the solution found by three calibration schemes. The flatter bowl of QDrop means that small quantization errors cost less." }
+repvgg:
+  { file: repvgg, w: 409, h: 419, by: "Ding et al., CVPR 2021", paper: "2101.03697", repo: "DingXiaoH/RepVGG", lic: "MIT",
+    alt: "Three block diagrams: ResNet with a shortcut, RepVGG during training with 1 by 1 and identity branches at every layer, and RepVGG at inference as a plain stack of 3 by 3 convolutions.",
+    read: "(B) is what you train and (C) is what you ship. Both compute the same function." }
+depgraph:
+  { file: depgraph, w: 1600, h: 382, by: "Fang et al., CVPR 2023", paper: "2301.12900", repo: "VainF/Torch-Pruning", lic: "MIT",
+    alt: "Four small network graphs with basic, residual, concatenation and reduction dependencies. Highlighted parameters must be pruned together.",
+    read: "The dark neurons form one group. In (b) the residual connection ties two layers together, which is the ResNet case described above." }
+ofa:
+  { file: ofa, w: 1600, h: 1227, by: "Cai et al., ICLR 2020", paper: "1908.09791", repo: "mit-han-lab/once-for-all", lic: "MIT",
+    alt: "One once-for-all network is trained, then large, small and tiny sub-networks are deployed to cloud, mobile and tiny devices without retraining. Charts show constant design cost against linear cost for earlier methods, and lower CO2 emissions.",
+    read: "Train once, then pick a sub-network per device. The chart on the right shows why it pays: the design cost no longer grows with the number of devices (reported)." }

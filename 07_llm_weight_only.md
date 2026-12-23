@@ -169,6 +169,8 @@ The gain is largest when activations are quantized too, or when weights go below
 
 AWQ (Lin et al., 2023) starts from an observation: about 1 % of a layer’s weights matter far more than the rest, and they are the ones multiplied by **large activations** (the outlier channels of Chapter 4). Keeping them in FP16 would work but breaks the kernel. Instead, scale them: multiply input channel $j$ of $W$ by $s_j > 1$ and divide the activation by $s_j$ (folded into the preceding LayerNorm or linear layer). The function is unchanged, but the salient weights now occupy more quantization levels, so their *relative* rounding error shrinks. The scale is $s_j = \overline{\vert x_j\vert}^{\,\alpha}$, with $\alpha \in [0, 1]$ chosen by grid search on the layer’s output error.
 
+{% include pfig.html id="awq" %}
+
 <figure class="algo" data-fig="awq" data-intro="AWQ’s search for one linear layer (in practice, for all layers that share an input, e.g. q/k/v projections).">
 <figcaption><span class="algo-no">Algorithm</span><span class="algo-title">AWQ — activation-aware scale search</span></figcaption>
 <div class="algo-body">
