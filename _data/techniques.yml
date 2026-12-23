@@ -1006,7 +1006,7 @@
   also: "Mobile NPU INT4 weights"
   dt: [w4a4, w4a8]
   ops: "**Your choice.** R1 and R2 fold into the weights: no new operation. R3 (queries and keys) and R4 (before the down-projection) add online Hadamards."
-  cross: "**On CNNs:** only R1 has a counterpart, one learned rotation per linear-bottleneck stage of MobileNetV2 or EfficientNet, folded at no cost. ResNets have no tensor where it folds."
+  cross: "**On CNNs:** only R1 has a counterpart, one learned rotation per linear-bottleneck stage of MobileNetV2 or EfficientNet, folded at no cost. In our MobileNetV2 test it gained one to two points at A4, close to the noise. ResNets have no tensor where it folds."
   data: calib
   cost: 1
   risk: 1

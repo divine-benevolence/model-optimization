@@ -398,7 +398,24 @@ A fast Hadamard is almost free in front of a wide 3×3 convolution. In a MobileN
 
 There is a second cost on integer hardware. The rotation runs *before* the 4-bit quantizer, so its input must still be 8 or 16 bits wide, and its sums need a wider accumulator. Many NPUs have no Hadamard operator and would run it as a 1×1 convolution with ±1 weights.
 
-XXROT
+**What we measured on MobileNetV2.** We folded a rotation into all seven bottleneck streams. The network kept its {{ site.data.cnn_rotations.ops[1] }} modules, and its FP32 outputs changed by about one part in a million, which is rounding noise. Then we quantized activations to 4 bits (weights in FP32, 1,000 Imagenette images, original network {{ site.data.crossover.mobilenetv2.rows.fp32.top1 }} %):
+
+| 4-bit activations in | Rotation | Top-1 | Agreement with FP32 | Extra operations |
+|---|---|---|---|---|
+| Only the bottlenecks at 4 bits | no rotation | {{ site.data.cnn_rotations.rows["bottleneck A4, plain"].top1 | round: 1 }} % | {{ site.data.cnn_rotations.rows["bottleneck A4, plain"].agree | round: 1 }} % | {{ site.data.cnn_rotations.rows["bottleneck A4, plain"].extra_ops }} |
+|  | Hadamard, folded (three random draws) | {{ site.data.cnn_rotations.rows["bottleneck A4, folded Hadamard"].top1 | round: 1 }} / {{ site.data.cnn_rotations.rows["bottleneck A4, folded Hadamard, seed 1"].top1 | round: 1 }} / {{ site.data.cnn_rotations.rows["bottleneck A4, folded Hadamard, seed 2"].top1 | round: 1 }} % | {{ site.data.cnn_rotations.rows["bottleneck A4, folded Hadamard"].agree | round: 1 }} / {{ site.data.cnn_rotations.rows["bottleneck A4, folded Hadamard, seed 1"].agree | round: 1 }} / {{ site.data.cnn_rotations.rows["bottleneck A4, folded Hadamard, seed 2"].agree | round: 1 }} % | 0 |
+|  | learned, folded | {{ site.data.cnn_rotations.rows["bottleneck A4, folded learned"].top1 | round: 1 }} % | {{ site.data.cnn_rotations.rows["bottleneck A4, folded learned"].agree | round: 1 }} % | {{ site.data.cnn_rotations.rows["bottleneck A4, folded learned"].extra_ops }} |
+| Every layer at 4 bits | no rotation | {{ site.data.cnn_rotations.rows["all A4, plain"].top1 | round: 1 }} % | {{ site.data.cnn_rotations.rows["all A4, plain"].agree | round: 1 }} % | {{ site.data.cnn_rotations.rows["all A4, plain"].extra_ops }} |
+|  | Hadamard on the bottlenecks, folded | {{ site.data.cnn_rotations.rows["all A4, folded Hadamard"].top1 | round: 1 }} % | {{ site.data.cnn_rotations.rows["all A4, folded Hadamard"].agree | round: 1 }} % | {{ site.data.cnn_rotations.rows["all A4, folded Hadamard"].extra_ops }} |
+|  | learned on the bottlenecks, folded | {{ site.data.cnn_rotations.rows["all A4, folded learned"].top1 | round: 1 }} % | {{ site.data.cnn_rotations.rows["all A4, folded learned"].agree | round: 1 }} % | {{ site.data.cnn_rotations.rows["all A4, folded learned"].extra_ops }} |
+|  | learned and folded, plus online before projections | {{ site.data.cnn_rotations.rows["all A4, folded learned + online before projections"].top1 | round: 1 }} % | {{ site.data.cnn_rotations.rows["all A4, folded learned + online before projections"].agree | round: 1 }} % | {{ site.data.cnn_rotations.rows["all A4, folded learned + online before projections"].extra_ops }} |
+|  | online before projections | {{ site.data.cnn_rotations.rows["all A4, online before projections"].top1 | round: 1 }} % | {{ site.data.cnn_rotations.rows["all A4, online before projections"].agree | round: 1 }} % | {{ site.data.cnn_rotations.rows["all A4, online before projections"].extra_ops }} |
+|  | online before depthwise layers | {{ site.data.cnn_rotations.rows["all A4, online before depthwise"].top1 | round: 1 }} % | {{ site.data.cnn_rotations.rows["all A4, online before depthwise"].agree | round: 1 }} % | {{ site.data.cnn_rotations.rows["all A4, online before depthwise"].extra_ops }} |
+
+- **The free rotation is safe, and a learned one may help a little.** A random Hadamard changed nothing. A rotation learned per stage, in the manner of SpinQuant’s R1, gained one to two points in both settings. That is below the three points we treat as certain on 1,000 images, so take it as a reason to try, not as a result.
+- **Online rotations after ReLU6 cost operations and accuracy.** They turn one-sided values into signed ones, and the tensor had no outlier channels to spread in the first place.
+
+The baseline differs slightly from the table above because this script draws its own calibration sample.
 
 **Per method:**
 
@@ -424,7 +441,7 @@ These placements follow from the algebra above. We found no published study of t
 - ZeroQuant set the standard: per-token dynamic activations, group-wise weights, fused kernels; RPTQ reorders channels into groups.
 - OmniQuant, SpinQuant, DuQuant/FlatQuant/OSTQuant learn clipping and transforms; QuaRot rotates with Hadamards using computational invariance.
 - Block-scaled FP4 contains outliers within 16/32-value blocks; on NVFP4, rotations matter much less, and on MXFP4 only block-wise rotations are safe.
-- A rotation is free only where both halves fold into linear layers. SpinQuant with R1 and R2 adds nothing; QuaRot, DuQuant, FlatQuant and QuIP# add operations. In a CNN only linear bottlenecks fold.
+- A rotation is free only where both halves fold into linear layers. SpinQuant with R1 and R2 adds nothing; QuaRot, DuQuant, FlatQuant and QuIP# add operations. In a CNN only linear bottlenecks fold, and only a learned rotation showed a (small) gain there.
 - KV caches: FP8 is near-free; keys want per-channel (or rotated) quantization, values per-token.
 - Check for outlier channels before borrowing an outlier method. ViTs and ConvNeXt have them; BatchNorm CNNs mostly do not.
 
