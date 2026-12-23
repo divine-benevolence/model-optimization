@@ -111,6 +111,8 @@ if (fs.existsSync(catPath)) {
   check('every technique names its designed-for datatype', cat.techniques.every(t => t.designed_for && t.datatypes.length && t.datatypes.every(d => TAGS.includes(d))));
   check('GPTQ was designed for W4A16, SmoothQuant for W8A8', /W4A16/.test(cat.techniques.find(t => t.id === 'gptq').designed_for) && /W8A8/.test(cat.techniques.find(t => t.id === 'smooth').designed_for));
 
+  check('every rotation says what it leaves in the graph', ['quarot', 'spin', 'flat', 'quip'].every(i => cat.techniques.find(t => t.id === i).graph_after));
+
   // The selector: every combination must give a plan that fits, in order, without clashes
   const F = require('../assets/js/mo-finder.js');
   const byId = A.byId(cat), opt = k => F.HAVE.concat(F.WANT).find(d => d[0] === k)[2].map(o => o[0]);

@@ -155,6 +155,7 @@
       '<div><dt>needs</dt><dd>' + NEEDS[t.needs] + '</dd></div><div><dt>cost</dt><dd>' + lvl(t.cost) + COST[t.cost] + '</dd></div>' +
       '<div><dt>buys</dt><dd>' + h(t.gain) + '</dd></div><div><dt>risk</dt><dd>' + lvl(t.risk, true) + RISK[t.risk] + ' accuracy risk</dd></div>' +
       '<div class="full spec-dt"><dt>datatype</dt><dd><b class="dtp">' + h(t.designed_for) + '</b>' + (t.also_used_with ? '<span class="dta">Also: ' + h(t.also_used_with) + '.</span>' : '') + '</dd></div>' +
+      (t.graph_after ? '<div class="full spec-x"><dt>graph after</dt><dd>' + h(t.graph_after).replace(/^([^:.,]{3,40}[:.,])/, '<strong>$1</strong>') + '</dd></div>' : '') +
       '<div class="full"><dt>pays off on</dt><dd>' + h(t.pays_off_on) + '</dd></div>' +
       '<div class="full"><dt>stacks with</dt><dd>' + chips(t.stacks_with) + '</dd></div>' +
       (t.clashes_with.length ? '<div class="full"><dt>clashes with</dt><dd>' + chips(t.clashes_with) + '</dd></div>' : '') +

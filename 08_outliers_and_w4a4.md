@@ -171,6 +171,57 @@ Not all rotations are equal: the variance of W4A4 accuracy across *random* Hadam
 
 The 2024–25 generation generalises further. **DuQuant** combines block-diagonal rotations with a zig-zag channel permutation to redistribute outliers between blocks; **FlatQuant** learns a per-layer *affine* transform decomposed as a Kronecker product of two small matrices (cheap to apply online) that flattens both weight and activation distributions; **OSTQuant** learns orthogonal-plus-scaling transforms with a KL-top loss. FlatQuant reported under 1 % accuracy drop for W4A4 on Llama-3-70B. These are the strongest *integer* W4A4 methods; most production stacks in 2026 nevertheless moved to FP4 instead.
 
+## Does a rotation add operations to the graph? {#rotation-operations}
+
+Often yes. Check this before you choose a rotation, because an extra operation in every layer can cost more than 4-bit math saves.
+
+A rotation of an activation always comes as a pair: $R$ before the quantizer and its inverse $R^{-1}$ after it. Each half either **folds** into a weight matrix offline or stays in the graph as an **online** operation.
+
+- **The inverse usually folds.** The next layer computes $W x$, so it can store $W R^{-1}$ instead. This works for any layer that mixes channels.
+- **The rotation itself folds only if a linear layer wrote the tensor.** Then that layer stores $R W$. If a nonlinearity sits in between, $R \,\sigma(Wx) \neq \sigma(RWx)$, and $R$ must run at inference, on the values *before* they are quantized.
+
+```python
+import numpy as np
+from scipy.linalg import hadamard
+rng = np.random.default_rng(0); d = 64
+W1, W2, x = rng.standard_normal((d, 32)), rng.standard_normal((48, d)), rng.standard_normal((32, 1000))
+R = hadamard(d) / np.sqrt(d) * rng.choice([-1, 1], d); relu = lambda v: np.maximum(v, 0)
+rel = lambda a, b: np.abs(a - b).max() / np.abs(b).max()
+print(f"linear between, both halves folded : error {rel((W2 @ R.T) @ ((R @ W1) @ x), W2 @ (W1 @ x)):.0e}")
+print(f"ReLU between, both halves folded   : error {rel((W2 @ R.T) @ relu((R @ W1) @ x), W2 @ relu(W1 @ x)):.0e}")
+print(f"ReLU between, rotation kept online : error {rel((W2 @ R.T) @ (R @ relu(W1 @ x)), W2 @ relu(W1 @ x)):.0e}")
+```
+
+```text
+linear between, both halves folded : error 9e-16
+ReLU between, both halves folded   : error 1e+00
+ReLU between, rotation kept online : error 7e-16
+```
+
+In a transformer, the residual stream is written by linear layers and read through an RMSNorm that commutes with rotations. Rotations there are free. The input of the down-projection comes after a nonlinearity, and queries and keys come after RoPE. Rotations there are not free.
+
+| Method | Kind of rotation | Folded into weights | Left in the graph | Cost of the extra operations (reported) |
+|---|---|---|---|---|
+| **SpinQuant**, R1 and R2 only | learned, dense | residual stream (R1), value to output projection (R2) | **nothing** | none |
+| **SpinQuant**, R1 to R4 | R1, R2 learned; R3, R4 Hadamard | R1, R2, and the inverse of R4 | Hadamard on queries and keys (R3, only for a quantized KV cache) and before the down-projection (R4) | small with a fast Hadamard kernel |
+| **QuaRot** | fixed random Hadamard | residual stream | Hadamard before the down-projection, on queries and keys, and across heads before the output projection | at most 7 % on the down-projection layer; the FlatQuant authors measured a 26 % slowdown overall |
+| **OSTQuant** | learned rotation and scaling | residual stream, value path | Hadamard on queries and keys and before the down-projection; scaling vectors after RMSNorm | slightly slower than SpinQuant |
+| **DuQuant** | block-diagonal rotation plus channel permutation | inverses only | rotation and permutation of the activations | 1.5–1.8 % with rotations only, about 9 % with the permutation |
+| **FlatQuant** | learned invertible matrix, not strictly a rotation, as a Kronecker product of two small ones | inverses only | two small matrix products per transformed tensor | 2.6 % of the operations; 7 % slowdown |
+| **ButterflyQuant** | learned Givens rotations in a butterfly pattern | inverses only | a fast transform, $O(d \log d)$ | – |
+| **QuIP#, QTIP** | random Hadamard, for the *weights* | both weight-side halves | one Hadamard before and one after **every** linear layer | needs a fast kernel; input side alone is usually enough |
+| **Block rotation for MXFP4** | one small rotation per 64 or 128 channels | inverses only | one block-wise product before each quantizer | near zero once fused with the quantizer kernel; an extra memory pass if not |
+| **Grouped Hadamard** (ViT) | Hadamard in groups of 64 channels | the inverse | one group-wise transform before the second MLP layer | – |
+| **ConvRot** (diffusion transformers) | group-wise regular Hadamard | the inverse | runs inside a fused 4-bit linear layer | – |
+
+Three practical rules follow.
+
+1. **Look for the words “offline” and “online”.** In llm-compressor, R1 and R2 are offline and are the default. R3, R4 and QuIP’s rotations are added as run-time transforms, so your server must support them.
+2. **A Hadamard needs no stored matrix; a learned rotation does.** The Hadamard takes $d \log_2 d$ additions. A dense learned rotation takes $d^2$ multiplications, so it only makes sense where it folds. That is why SpinQuant learns R1 and R2 and keeps R3 and R4 as Hadamards.
+3. **Look at the exported graph.** An online rotation appears as a `MatMul` or a 1×1 `Conv` in front of a `QuantizeLinear`. If you see none, everything folded.
+
+For CNNs the answer differs, because almost every tensor comes out of a ReLU: see [Rotations on CNNs](#rotations-on-cnns) below.
+
 ## Block-scaled FP4: contain the outliers
 
 {% include spec.html id="fp4wa" %}
@@ -288,12 +339,12 @@ We quantized the activations of two CNNs to 4 bits in four ways. The weights sta
 |---|---|---|---|
 | SmoothQuant | W8A8 | little to move at INT8. Cross-layer equalization covers the need | useful at W8A8. At W4A4 it trailed Hadamard rotations by 4 to 23 points on seven models (reported, 2026) |
 | Hadamard rotation (QuaRot) | W4A4 | destroys the one-sidedness of ReLU: outputs become signed, so an unsigned grid can no longer be used. Rotate back before every BatchNorm and nonlinearity | the strongest INT4 option in recent work |
-| Learned rotation (SpinQuant) | W4A4 | same objection | possible, more work |
+| Learned rotation (SpinQuant) | W4A4 | same objection, except on linear bottlenecks, where it folds: see [Rotations on CNNs](#rotations-on-cnns) | possible, more work |
 | Block-scaled FP4 (NVFP4) | W4A4 | works by containment. Needs a matrix-multiply engine that supports it, so pointwise layers fit and depthwise ones do not | good fit on Blackwell |
 | Per-token dynamic scale | A8, A4 | the counterpart is a per-image scale; most NPUs do not allow it | natural |
 | KV-cache quantization | K8 to K2 | nothing to cache. The nearest relative is quantized state in streaming audio CNNs | only in vision-language decoders |
 
-One detail decides whether a rotation works at all on ReLU networks. The first row of a Hadamard matrix is all ones, so it adds up the whole vector. Post-ReLU values are all positive, and their sum becomes one huge coefficient: the rotation *creates* an outlier. Random sign flips before the rotation remove the problem (that is the “random” in “random Hadamard” above). We made this mistake in our first run of the experiment above: ResNet-18 agreed with its FP32 original on 27.5 % of the images without the signs, and on {{ site.data.crossover.resnet18.rows["a4-hadamard"].agree }} % with them.
+One detail decides whether a rotation works at all on ReLU networks. The first row of a Hadamard matrix is all ones, so it adds up the whole vector. Post-ReLU values are all positive, and their sum becomes one huge coefficient: the rotation *creates* an outlier. Random sign flips before the rotation remove the problem (that is the “random” in “random Hadamard” above). A 2026 study found the same effect after GELU in vision transformers, and fixes it by rotating in groups of 64 channels. We made this mistake in our first run of the experiment above: ResNet-18 agreed with its FP32 original on 27.5 % of the images without the signs, and on {{ site.data.crossover.resnet18.rows["a4-hadamard"].agree }} % with them.
 
 ```python
 import numpy as np
@@ -312,6 +363,58 @@ Hadamard                   max / rms  11.6   relative error 0.0990
 random signs + Hadamard    max / rms   4.9   relative error 0.0120
 ```
 
+### Rotations on CNNs
+
+**You can use them, but in most positions they add operations.** The rule is the one from [above](#rotation-operations): a rotation folds only where a linear layer wrote the tensor. Fold BatchNorm first, then look at what sits between two convolutions.
+
+| Position in the network | Example | Rotation folds? | Inverse folds? | Extra operations |
+|---|---|---|---|---|
+| Linear bottleneck: projection → (add) → expansion | MobileNetV2, MobileNetV3, EfficientNet | yes | yes | **0** |
+| ReLU, then a standard or pointwise convolution | every convolution in a ResNet after the first | no | yes | 1 per layer |
+| ReLU, then a depthwise convolution | MobileNet, EfficientNet | no | no, a depthwise layer cannot mix channels | 2 per layer |
+| Shortcut with a ReLU after the addition | ResNet stages | no | yes | 1 per reading layer |
+
+The bottleneck case is a true counterpart of the residual stream in an LLM: only linear layers write to it, and only pointwise convolutions read it. All convolutions of a stage must share one rotation, because the shortcut adds their outputs.
+
+An online rotation in a CNN is a 1×1 convolution with $C \times C$ weights, or a fast Hadamard transform. Whether that is cheap depends on the layer it helps:
+
+```python
+import math
+# per output position: layer multiply-adds, additions of a fast Hadamard, multiply-adds of a dense learned rotation
+for name, c, macs, times in (("LLM down-projection, 11008 -> 4096", 11008, 11008 * 4096, 1), ("ResNet-18 3x3, 512 -> 512", 512, 9 * 512 * 512, 1), ("ResNet-50 1x1, 2048 -> 512", 2048, 2048 * 512, 1),
+                             ("MobileNetV2 projection, 144 -> 24", 144, 144 * 24, 1), ("MobileNetV2 depthwise 3x3, 144", 144, 9 * 144, 2)):
+    print(f"{name:36s} fast Hadamard {times * c * math.log2(c) / macs:7.1%}   dense {times * c * c / macs:7.0%}")
+```
+
+```text
+LLM down-projection, 11008 -> 4096   fast Hadamard    0.3%   dense    269%
+ResNet-18 3x3, 512 -> 512            fast Hadamard    0.2%   dense     11%
+ResNet-50 1x1, 2048 -> 512           fast Hadamard    2.1%   dense    400%
+MobileNetV2 projection, 144 -> 24    fast Hadamard   29.9%   dense    600%
+MobileNetV2 depthwise 3x3, 144       fast Hadamard  159.3%   dense   3200%
+```
+
+A fast Hadamard is almost free in front of a wide 3×3 convolution. In a MobileNet it costs a third of a projection layer, and more than the whole depthwise layer.
+
+There is a second cost on integer hardware. The rotation runs *before* the 4-bit quantizer, so its input must still be 8 or 16 bits wide, and its sums need a wider accumulator. Many NPUs have no Hadamard operator and would run it as a 1×1 convolution with ±1 weights.
+
+XXROT
+
+**Per method:**
+
+| Method | Works on a CNN? | Extra operations |
+|---|---|---|
+| SpinQuant R1 (learned, folded) | on linear bottlenecks only; ResNet has no such place | none |
+| SpinQuant R2, R3 | no counterpart: they belong to attention | – |
+| SpinQuant R4, QuaRot’s online Hadamard | yes, before any standard or pointwise convolution | 1 per layer |
+| QuaRot’s folded Hadamard | on linear bottlenecks only | none |
+| OSTQuant | rotation as SpinQuant R1; its scaling folds through a ReLU (not ReLU6), which is [cross-layer equalization](06_classic_ptq.md) | none for these two parts |
+| DuQuant, block rotation, grouped Hadamard | yes, and small groups suit narrow layers | 1 per layer; group-wise 1×1 convolution |
+| FlatQuant | yes, but for 144 channels its two 12×12 matrices cost as much as the 144 → 24 projection itself | 2 small products per layer |
+| QuIP# | yes, if the rotation mixes channels only and not kernel positions | 2 per layer |
+
+These placements follow from the algebra above. We found no published study of these methods on ReLU CNNs, only on vision and diffusion transformers. If you want to try one, start with the free case: rotate the bottlenecks of a MobileNet or EfficientNet, and check that the exported graph has not grown. `tools/cnn_rotations.py` in this repository does exactly that.
+
 **The direction back.** Two CNN habits help LLM work on fixed-function hardware. First, a *static* activation range per tensor is what an NPU needs, and decades of CNN calibration (percentile, MSE, moving average) apply once a rotation has removed the outliers. Second, unsigned grids: any activation after a ReLU or squared-ReLU has only one sign, and using a signed grid for it wastes one bit.
 
 ## Key Takeaways
@@ -321,6 +424,7 @@ random signs + Hadamard    max / rms   4.9   relative error 0.0120
 - ZeroQuant set the standard: per-token dynamic activations, group-wise weights, fused kernels; RPTQ reorders channels into groups.
 - OmniQuant, SpinQuant, DuQuant/FlatQuant/OSTQuant learn clipping and transforms; QuaRot rotates with Hadamards using computational invariance.
 - Block-scaled FP4 contains outliers within 16/32-value blocks; on NVFP4, rotations matter much less, and on MXFP4 only block-wise rotations are safe.
+- A rotation is free only where both halves fold into linear layers. SpinQuant with R1 and R2 adds nothing; QuaRot, DuQuant, FlatQuant and QuIP# add operations. In a CNN only linear bottlenecks fold.
 - KV caches: FP8 is near-free; keys want per-channel (or rotated) quantization, values per-token.
 - Check for outlier channels before borrowing an outlier method. ViTs and ConvNeXt have them; BatchNorm CNNs mostly do not.
 
@@ -364,6 +468,12 @@ random signs + Hadamard    max / rms   4.9   relative error 0.0120
 | KIVI | Liu et al., ICML 2024 | [arXiv:2402.02750](https://arxiv.org/abs/2402.02750) | Per-channel keys, per-token values |
 | KVQuant | Hooper et al., NeurIPS 2024 | [arXiv:2401.18079](https://arxiv.org/abs/2401.18079) | Pre-RoPE keys, non-uniform KV |
 | Optimizing Inference for Long Context and Large Batch Sizes with NVFP4 KV Cache | NVIDIA, 2025 | [developer.nvidia.com](https://developer.nvidia.com/blog/optimizing-inference-for-long-context-and-large-batch-sizes-with-nvfp4-kv-cache/) | NVFP4 KV accuracy and capacity |
+| Transforms for LLM Quantization: The Great Inversion | 2026 | [arXiv:2608.25188](https://arxiv.org/abs/2608.25188) | Survey of 43 transforms by run-time cost |
+| FPTQuant | 2025 | [arXiv:2506.04985](https://arxiv.org/abs/2506.04985) | Which rotations of SpinQuant, QuaRot and OSTQuant stay online |
+| DuQuant | Lin et al., NeurIPS 2024 | [arXiv:2406.01721](https://arxiv.org/abs/2406.01721) | Cost of rotation and permutation |
+| ButterflyQuant | 2025 | [arXiv:2509.09679](https://arxiv.org/abs/2509.09679) | Learned butterfly rotations |
+| ConvRot | 2025 | [arXiv:2512.03673](https://arxiv.org/abs/2512.03673) | Group-wise rotation inside a 4-bit linear layer |
+| Production-Ready MXFP4 Online Rotation | AMD, 2026 | [blog](https://rocm.blogs.amd.com/software-tools-optimization/mxfp4-fused-rotation/README.html) | Online block rotation fused with the quantizer |
 | Localizing and Fixing the Instability of Hadamard Rotations on 4-bit Vision Transformers | 2026 | [arXiv:2611.37100](https://arxiv.org/abs/2611.37100) | SmoothQuant against rotations on ViTs at W4A4 |
 | Four Over Six | 2025 | [arXiv:2512.02010](https://arxiv.org/abs/2512.02010) | Two candidate block scales |
 | SOAR | 2026 | [arXiv:2605.12245](https://arxiv.org/abs/2605.12245) | Joint scale optimisation for NVFP4 |

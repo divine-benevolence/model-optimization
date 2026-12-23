@@ -14,6 +14,9 @@
 <div><dt>buys</dt><dd>{{ t.gain }}</dd></div>
 <div><dt>risk</dt><dd><span class="lvl risk" aria-hidden="true">{% for i in (0..3) %}<i{% if i <= t.risk %} class="on"{% endif %}></i>{% endfor %}</span>{{ risk_t[t.risk] }} accuracy risk</dd></div>
 <div class="full spec-dt"><dt>datatype</dt><dd><b class="dtp">{{ t.design }}</b>{% if t.also %}<span class="dta">Also: {{ t.also }}.</span>{% endif %}</dd></div>
+{%- if t.ops %}
+<div class="full spec-x"><dt>graph after</dt><dd>{{ t.ops | markdownify | remove: '<p>' | remove: '</p>' | strip }}</dd></div>
+{%- endif %}
 <div class="full"><dt>pays off on</dt><dd>{{ t.hw }}</dd></div>
 <div class="full"><dt>stacks with</dt><dd>{% for w in t.with %}{% assign o = site.data.techniques | where: "id", w | first %}{% if o %}<a class="chip" href="{{ o.ch | append: '.html#t-' | append: o.id | relative_url }}">{{ o.name }}</a>{% endif %}{% endfor %}</dd></div>
 {%- if t.avoid.size > 0 %}

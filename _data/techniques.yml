@@ -5,6 +5,7 @@
 #  also:   other datatypes it is used with
 #  dt:     filter tags: w8a8 fp8 w4a16 w4a8 w4a4 fp4 w3 (≤3-bit weights) w1 (binary/ternary) any (datatype-neutral)
 #  cross:  what happens when the method crosses between CNNs and LLMs (inline Markdown; optional)
+#  ops:    which operations the method leaves in the exported graph (inline Markdown; for transforms of activations)
 #  data:   none | calib | finetune | train      (what you must have)
 #  cost:   0 seconds–minutes · 1 minutes–hours on one GPU · 2 GPU-days · 3 pre-training scale
 #  risk:   0 negligible · 1 low · 2 moderate · 3 high (accuracy risk when used as intended)
@@ -222,6 +223,7 @@
   design: "INT8 W8A8, per-tensor weights"
   also: "INT4 per-tensor weights; adds little once weights are per-channel"
   dt: [w8a8, w4a8]
+  ops: "**Nothing.** Scale and inverse fold into two neighbouring convolutions."
   cross: "**On LLMs:** SmoothQuant and AWQ are its descendants. Both move a per-channel scale across a layer boundary, but choose it from *activations* because LayerNorm, not ReLU, sits in between."
   data: none
   cost: 0
@@ -613,6 +615,7 @@
   design: "W4A16, group 128 (INT4 weights, FP16 activations)"
   also: "W3A16, W4A8, NVFP4 weights"
   dt: [w4a16, w3, fp4]
+  ops: "**Nothing.** The inverse scale folds into the preceding layer."
   cross: "**On CNNs:** runs, but has little to exploit. It protects channels with loud activations, and per-channel convolution scales leave no group for a loud channel to dominate. Prefer GPTQ or AdaRound."
   data: calib
   cost: 1
@@ -695,6 +698,7 @@
   design: "W2A16"
   also: "W3 and W4 with the same codebooks"
   dt: [w3, w4a16]
+  ops: "**Adds operations.** One Hadamard before and one after every linear layer, plus the codebook decode."
   data: calib
   cost: 2
   risk: 2
@@ -861,6 +865,7 @@
   design: "INT8 W8A8"
   also: "FP8 per-tensor, W4A8; insufficient on its own at W4A4"
   dt: [w8a8, fp8, w4a8]
+  ops: "**Nothing**, if the scale folds into the preceding norm or linear layer. Otherwise one multiply per channel."
   cross: "**On CNNs:** mostly unnecessary with BatchNorm and ReLU, but useful for modern CNNs with LayerNorm and GELU (ConvNeXt) and for depthwise blocks. CLE is the CNN version."
   data: calib
   cost: 0
@@ -943,6 +948,7 @@
   design: "W4A16, W3A16, W2A16 and W6A6/W4A4"
   also: "NVFP4-style blocks with learned clips"
   dt: [w4a16, w3, w4a4]
+  ops: "**Nothing.** Scales and shifts fold into neighbouring weights."
   data: calib
   cost: 1
   risk: 1
@@ -970,7 +976,8 @@
   design: "INT4 W4A4 with a 4-bit KV cache"
   also: "W4A8, W3; adds little to NVFP4"
   dt: [w4a4, w4a8]
-  cross: "**On CNNs:** a rotation mixes channels, so ReLU and per-channel weights stop commuting with it: you must rotate in and out around each layer. It helps where activations are heavy-tailed (ViT, DiT, LayerNorm CNNs), not on BatchNorm CNNs."
+  ops: "**Adds operations.** Residual-stream rotations fold into the weights. Online Hadamards remain before the down-projection, on queries and keys, and before the output projection."
+  cross: "**On CNNs:** the folded rotation works only on linear bottlenecks (MobileNetV2, EfficientNet). After a ReLU it stays online and adds an operation per layer. See “Rotations on CNNs” in Chapter 8."
   data: calib
   cost: 0
   risk: 1
@@ -998,6 +1005,8 @@
   design: "W4A8 and W4A4, KV8/KV4"
   also: "Mobile NPU INT4 weights"
   dt: [w4a4, w4a8]
+  ops: "**Your choice.** R1 and R2 fold into the weights: no new operation. R3 (queries and keys) and R4 (before the down-projection) add online Hadamards."
+  cross: "**On CNNs:** only R1 has a counterpart, one learned rotation per linear-bottleneck stage of MobileNetV2 or EfficientNet, folded at no cost. ResNets have no tensor where it folds."
   data: calib
   cost: 1
   risk: 1
@@ -1025,6 +1034,7 @@
   design: "INT4 W4A4"
   also: "W4A16"
   dt: [w4a4]
+  ops: "**Adds operations.** DuQuant: rotation and permutation of the activations. FlatQuant: two small matrix products per tensor. OSTQuant: most parts fold; Hadamards in attention and before the down-projection remain."
   data: calib
   cost: 1
   risk: 1
@@ -2568,6 +2578,7 @@
   design: "INT4/NVFP4 W4A4 with a 16-bit low-rank branch"
   also: "W4A16 (LQER)"
   dt: [w4a4, fp4, w4a16]
+  ops: "**Adds operations.** A 16-bit low-rank branch runs next to every 4-bit layer."
   cross: "**On CNNs:** possible, but the FP16 side branch costs more than it saves on an NPU. Mixed precision is the usual CNN answer to the same outliers."
   data: calib
   cost: 1

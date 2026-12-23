@@ -64,7 +64,7 @@ No inline `style=""` in content. Raw HTML blocks must not contain blank lines. U
 
 ## Data
 
-- `_data/techniques.yml` — the techniques (fields documented at the top of the file). Adding one means renumbering `n` in family order and updating the count in `tools/test_labs.js`, `.github/workflows/check.yml`, `_config.yml` and `README.md`. Every record needs `design` (the datatype it was designed for) and `dt` (filter tags); add `cross` when it travels between CNNs and LLMs.
+- `_data/techniques.yml` — the techniques (fields documented at the top of the file). Adding one means renumbering `n` in family order and updating the count in `tools/test_labs.js`, `.github/workflows/check.yml`, `_config.yml` and `README.md`. Every record needs `design` (the datatype it was designed for) and `dt` (filter tags); add `cross` when it travels between CNNs and LLMs, and `ops` when it transforms activations (say whether operations remain in the exported graph).
 - `_data/bigpic.yml` — the words of `big_picture.md`; the drawings are in `assets/js/mo-bigpic.js`, one scene per id.
 - `_data/crossover.yml` — written by `tools/export_crossover.py` from the JSON of `tools/crossover_bench.py`. Show it with `{% include xres.html rows="…" cap="…" %}`. Never type these numbers by hand.
 - `_data/substrate.yml` — formats and schemes under the Table. `_data/families.yml` — Table columns and colours.
