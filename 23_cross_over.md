@@ -70,7 +70,7 @@ The numbers in this list are top-1 accuracy.
 
 {% include xres.html rows="s50-magnitude,s50-wanda,s50-sparsegpt,s70-magnitude,s70-wanda,s70-sparsegpt" cap="One-shot pruning, no retraining" %}
 
-- **SparseGPT transfers best.** With half of the weights removed and no retraining, ResNet-18 kept {{ site.data.crossover.resnet18.rows["s50-sparsegpt"].top1 }} % top-1. Wanda kept {{ site.data.crossover.resnet18.rows["s50-wanda"].top1 }} % and magnitude pruning {{ site.data.crossover.resnet18.rows["s50-magnitude"].top1 }} %. At 70 % sparsity only SparseGPT still works ({{ site.data.crossover.resnet18.rows["s70-sparsegpt"].top1 }} %).
+- **SparseGPT transfers best.** With half of the weights removed and no retraining, ResNet-18 kept {{ site.data.crossover.resnet18.rows["s50-sparsegpt"].top1 }} % top-1. Wanda kept {{ site.data.crossover.resnet18.rows["s50-wanda"].top1 }} % and magnitude pruning {{ site.data.crossover.resnet18.rows["s50-magnitude"].top1 }} %. At 70 % sparsity only SparseGPT still works on this network ({{ site.data.crossover.resnet18.rows["s70-sparsegpt"].top1 }} %).
 - **The update matters more than the score.** Wanda and magnitude only choose what to remove. SparseGPT also changes the surviving weights to compensate, and that is the part GPTQ shares.
 - **MobileNetV2 has no spare weights to give.** At 50 % even SparseGPT falls to {{ site.data.crossover.mobilenetv2.rows["s50-sparsegpt"].top1 }} %. Prune such networks by channel, with fine-tuning, or not at all.
 
@@ -78,7 +78,12 @@ The numbers in this list are top-1 accuracy.
 
 {% include xres.html nets="resnet18,resnet50" rows="w4-rtn-mse-bc,w4-gptq-bc,w3-rtn-mse-bc,w3-gptq-bc,w8a8-int8,w4a8-gptq,s50-magnitude,s50-sparsegpt,s70-sparsegpt" cap="ResNet-18 and ResNet-50" %}
 
-XXR50
+The main results do, with one exception. ResNet-50 starts from {{ site.data.crossover.resnet50.rows["fp32"].top1 }} % top-1.
+
+- **GPTQ matters more here.** At 4 bits it kept {{ site.data.crossover.resnet50.rows["w4-gptq-bc"].top1 }} %, against {{ site.data.crossover.resnet50.rows["w4-rtn-mse-bc"].top1 }} % for plain rounding with bias correction. At 3 bits the gap is {{ site.data.crossover.resnet50.rows["w3-gptq-bc"].top1 }} % against {{ site.data.crossover.resnet50.rows["w3-rtn-mse-bc"].top1 }} %.
+- **W8A8 and W4A8 are again within noise of the original**: {{ site.data.crossover.resnet50.rows["w8a8-int8"].top1 }} % and {{ site.data.crossover.resnet50.rows["w4a8-gptq"].top1 }} %.
+- **SparseGPT holds at 50 % but not at 70 %.** It kept {{ site.data.crossover.resnet50.rows["s50-sparsegpt"].top1 }} % at half sparsity, then fell to {{ site.data.crossover.resnet50.rows["s70-sparsegpt"].top1 }} % at 70 %, where ResNet-18 still worked.
+- **BatchNorm re-estimation repairs that case.** Re-estimating the statistics on the calibration images brought the 70 % network back to {{ site.data.crossover.resnet50.rows["s70-sparsegpt-bn"].top1 }} %. It is not free: the same step lowers the untouched network to {{ site.data.crossover.resnet50.rows["fp32-bn"].top1 }} %, probably because 256 images of ten classes describe ImageNet poorly. Use more varied images, and only when the statistics have really shifted.
 
 <div class="callout note"><span class="ct">What these numbers can and cannot tell you</span>
 <p>Imagenette holds ten easy ImageNet classes, so absolute accuracy is higher than on full ImageNet, and with 1,000 images a difference below about three points can be noise. Every method is a compact reimplementation in one file, not the authors’ code, and AdaRound ran 600 gradient steps per layer where its authors use 10,000. We therefore draw conclusions only from large gaps.</p>

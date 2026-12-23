@@ -152,3 +152,27 @@ mobilenetv2:
     s70-magnitude-bn: { top1: 2.0, agree: 2.2, kl: 4.735 }
     w4-adaround-bc: { top1: 75.7, agree: 85.8, kl: 0.153 }
     w3-adaround-bc: { top1: 53.3, agree: 57.1, kl: 1.122 }
+resnet50:
+  name: "ResNet-50"
+  images: 1000
+  calib: 256
+  layers: 54
+  depthwise: 0
+  rows:
+    fp32: { top1: 87.4 }
+    fp32-bn: { top1: 75.9, agree: 80.6, kl: 0.613 }
+    w4-rtn-mse-bc: { top1: 68.6, agree: 73.2, kl: 0.927 }
+    w4-gptq-bc: { top1: 87.5, agree: 95.0, kl: 0.058 }
+    w3-rtn-mse-bc: { top1: 17.5, agree: 18.7, kl: 4.743 }
+    w3-gptq-bc: { top1: 81.1, agree: 86.5, kl: 0.341 }
+    w8a8-int8: { top1: 87.0, agree: 98.0, kl: 0.013 }
+    w4a8-gptq: { top1: 87.7, agree: 95.0, kl: 0.065 }
+    s50-magnitude: { top1: 44.5, agree: 45.2, kl: 2.93 }
+    s50-wanda: { top1: 82.6, agree: 83.8, kl: 0.477 }
+    s50-sparsegpt: { top1: 88.0, agree: 93.3, kl: 0.097 }
+    s50-sparsegpt-bn: { top1: 80.6, agree: 83.6, kl: 0.524 }
+    s50-magnitude-bn: { top1: 72.4, agree: 77.0, kl: 0.793 }
+    s70-magnitude: { top1: 1.5, agree: 1.5, kl: 9.67 }
+    s70-sparsegpt: { top1: 35.8, agree: 36.4, kl: 3.232 }
+    s70-sparsegpt-bn: { top1: 80.1, agree: 81.8, kl: 0.867 }
+    s70-magnitude-bn: { top1: 57.2, agree: 59.1, kl: 1.947 }
