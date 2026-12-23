@@ -234,7 +234,7 @@
     var F = [['OBS  1993', 'OBQ  2022', 'GPTQ  2022'], ['', 'CLE  2019', 'SmoothQuant, AWQ  2022–23'], ['', 'AdaRound  2020', 'AutoRound  2023'], ['', 'ZeroQ  2020', 'LLM-QAT: own text  2023'], ['Binary nets  2016', 'XNOR, ReActNet  2020', 'BitNet  2023–24'], ['', 'Channel pruning  2017', 'Minitron  2024']], s = '';
     s += T(24, 30, 'before', 'h') + T(196, 30, 'CNNs', 'h') + T(404, 30, 'language models', 'h');
     F.forEach(function (f, i) { var y = 42 + i * 48; s += G((f[0] ? R(24, y, 136, 36, 'bx', 7) + T(92, y + 23, f[0], 'mid ui') + A(160, y + 18, 192, y + 18) : '') + R(196, y, 164, 36, 'k3', 7) + T(278, y + 23, f[1], 'mid ui') + A(360, y + 18, 400, y + 18, 'ac') + R(404, y, 212, 36, 'k1', 7) + T(510, y + 23, f[2], 'mid ui'), i * .2); });
-    s += G(R(24, 344, 592, 58, 'acb', 9) + T(44, 368, 'And back again', 'h') + T(44, 388, 'GPTQ, KL-only distillation (QAD), block scales and Wanda now run on CNNs', 'ui'), 1.5);
+    s += G(R(24, 344, 592, 58, 'acb', 9) + T(44, 368, 'And back again', 'h') + T(44, 388, 'GPTQ, KL-only distillation (QAD), block scales and SparseGPT now run on CNNs', 'ui'), 1.5);
     return s;
   });
 
