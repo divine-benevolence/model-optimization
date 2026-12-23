@@ -291,7 +291,7 @@ We quantized the activations of two CNNs to 4 bits in four ways. The weights sta
 | Per-token dynamic scale | A8, A4 | the counterpart is a per-image scale; most NPUs do not allow it | natural |
 | KV-cache quantization | K8 to K2 | nothing to cache. The nearest relative is quantized state in streaming audio CNNs | only in vision-language decoders |
 
-One detail decides whether a rotation works at all on ReLU networks. The first row of a Hadamard matrix is all ones, so it adds up the whole vector. Post-ReLU values are all positive, and their sum becomes one huge coefficient: the rotation *creates* an outlier. Random sign flips before the rotation remove the problem (that is the “random” in “random Hadamard” above). We made this mistake in our first run of the experiment above.
+One detail decides whether a rotation works at all on ReLU networks. The first row of a Hadamard matrix is all ones, so it adds up the whole vector. Post-ReLU values are all positive, and their sum becomes one huge coefficient: the rotation *creates* an outlier. Random sign flips before the rotation remove the problem (that is the “random” in “random Hadamard” above). We made this mistake in our first run of the experiment above: ResNet-18 agreed with its FP32 original on 27.5 % of the images without the signs, and on {{ site.data.crossover.resnet18.rows["a4-hadamard"].agree }} % with them.
 
 ```python
 import numpy as np
