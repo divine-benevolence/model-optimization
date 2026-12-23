@@ -1,0 +1,52 @@
+# Written by tools/export_crossover.py from tools/crossover_bench.py. Do not edit by hand.
+labels:
+  w4-rtn-absmax: "W4 nearest rounding, absmax scale"
+  w4-rtn-mse: "W4 nearest rounding, MSE scale"
+  w4-rtn-mse-bc: "W4 nearest rounding, MSE scale + bias correction"
+  w4-awq: "W4 AWQ"
+  w4-gptq: "W4 GPTQ"
+  fp32: "FP32"
+  w4-awq-bc: "W4 AWQ + bias correction"
+  w4-gptq-bc: "W4 GPTQ + bias correction"
+  w4-gptq-bn: "W4 GPTQ + BatchNorm re-estimation"
+  w3-rtn-absmax: "W3 nearest rounding, absmax scale"
+  w3-rtn-mse: "W3 nearest rounding, MSE scale"
+  w3-rtn-mse-bc: "W3 nearest rounding, MSE scale + bias correction"
+resnet18:
+  name: "ResNet-18"
+  images: 1000
+  calib: 256
+  layers: 21
+  depthwise: 0
+  rows:
+    w4-rtn-absmax: { top1: 18.0, agree: 18.2, kl: 4.957 }
+    w4-rtn-mse: { top1: 10.2, agree: 11.1, kl: 5.446 }
+    w4-rtn-mse-bc: { top1: 70.3, agree: 79.5, kl: 0.388 }
+    w4-awq: { top1: 38.2, agree: 41.6, kl: 2.252 }
+    w4-gptq: { top1: 77.0, agree: 91.8, kl: 0.057 }
+    fp32: { top1: 77.3 }
+    w4-awq-bc: { top1: 70.8, agree: 80.6, kl: 0.352 }
+    w4-gptq-bc: { top1: 77.0, agree: 91.8, kl: 0.056 }
+    w4-gptq-bn: { top1: 62.9, agree: 73.3, kl: 0.664 }
+    w3-rtn-absmax: { top1: 0.2, agree: 0.2, kl: 8.639 }
+    w3-rtn-mse: { top1: 0.4, agree: 0.6, kl: 7.86 }
+    w3-rtn-mse-bc: { top1: 36.8, agree: 40.6, kl: 2.366 }
+mobilenetv2:
+  name: "MobileNetV2"
+  images: 1000
+  calib: 256
+  layers: 53
+  depthwise: 17
+  rows:
+    w4-rtn-absmax: { top1: 1.2, agree: 1.6, kl: 5.002 }
+    w4-rtn-mse: { top1: 13.9, agree: 14.0, kl: 3.592 }
+    w4-rtn-mse-bc: { top1: 69.1, agree: 78.0, kl: 0.388 }
+    w4-awq: { top1: 20.7, agree: 24.1, kl: 3.121 }
+    w4-gptq: { top1: 75.3, agree: 83.8, kl: 0.158 }
+    fp32: { top1: 79.6 }
+    w4-awq-bc: { top1: 68.7, agree: 77.8, kl: 0.361 }
+    w4-gptq-bc: { top1: 75.6, agree: 87.6, kl: 0.124 }
+    w4-gptq-bn: { top1: 55.8, agree: 63.0, kl: 1.065 }
+    w3-rtn-absmax: { top1: 0.0, agree: 0.0, kl: 8.257 }
+    w3-rtn-mse: { top1: 0.0, agree: 0.0, kl: 6.177 }
+    w3-rtn-mse-bc: { top1: 18.1, agree: 18.4, kl: 3.688 }

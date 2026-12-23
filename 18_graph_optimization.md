@@ -1,7 +1,7 @@
 ---
 title: "Graph Optimization & Compilers"
 description: "Same math, fewer wasted cycles: BatchNorm folding, operator fusion (conv–BN–ReLU, epilogues, FlashAttention), constant folding and dead/common-subexpression elimination, layout transforms and tiling, memory planning and buffer reuse, graph partitioning across heterogeneous devices, and kernel auto-tuning — with a toy compiler you can run."
-techniques: [bnfold, fusion, constfold, layout, memplan, partition, autotune]
+techniques: [bnfold, fusion, constfold, layout, memplan, partition, autotune, winograd, patchinf]
 related:
   - { id: langmod-cuda, why: "Writing and tuning the kernels compilers generate." }
   - { id: pytorch, why: "torch.compile, FX graphs and export." }
@@ -173,6 +173,43 @@ SRAM  4096 KB -> tile 1168x1168: DRAM traffic   0.13 GB, intensity  1022.2 OP/by
 
 Bigger on-chip memory buys arithmetic intensity — the reason NPUs and dataflow chips (Chapter 19) spend so much area on SRAM.
 
+## Winograd convolution
+
+{% include spec.html id="winograd" %}
+
+Most 3×3 convolutions can be computed with far fewer multiplications. **Winograd’s minimal filtering** (brought to CNNs by Lavin & Gray, 2016) transforms a small input tile and the kernel, multiplies elementwise, and transforms back:
+
+$$Y = A^\top\big[(G K G^\top)\odot(B^\top X B)\big]A .$$
+
+For F(2×2, 3×3) this takes 16 multiplications for four outputs instead of 36, which is 2.25× fewer. F(4×4, 3×3) saves 4×. The transforms contain only small constants. The difficulty is precision: the constants enlarge the intermediate values, and more so for larger tiles.
+
+```python
+import numpy as np
+from scipy.signal import correlate2d
+rng = np.random.default_rng(0)
+F = {2: (np.array([[1,0,-1,0],[0,1,1,0],[0,-1,1,0],[0,1,0,-1]], float).T, np.array([[1,0,0],[.5,.5,.5],[.5,-.5,.5],[0,0,1]]),
+         np.array([[1,0],[1,1],[1,-1],[0,-1]], float)),
+     4: (np.array([[4,0,-5,0,1,0],[0,-4,-4,1,1,0],[0,4,-4,-1,1,0],[0,-2,-1,2,1,0],[0,2,-1,-2,1,0],[0,4,0,-5,0,1]], float).T,
+         np.array([[1/4,0,0],[-1/6]*3,[-1/6,1/6,-1/6],[1/24,1/12,1/6],[1/24,-1/12,1/6],[0,0,1]]),
+         np.array([[1,0,0,0],[1,1,1,1],[1,-1,1,-1],[1,2,4,8],[1,-2,4,-8],[0,0,0,1]], float))}
+q8 = lambda v: np.round(v / np.abs(v).max() * 127) * np.abs(v).max() / 127     # one INT8 scale for the whole array
+for m, (B, G, A) in F.items():
+    X, K = rng.standard_normal((300, m + 2, m + 2)), rng.standard_normal((300, 3, 3)); K = q8(K); X = q8(X)
+    ref = np.array([correlate2d(x, k, "valid") for x, k in zip(X, K)])
+    U, V = G @ K @ G.T, B.T @ X @ B; y = lambda U, V: A.T @ (U * V) @ A
+    e = lambda o: np.linalg.norm(o - ref) / np.linalg.norm(ref)
+    U8 = q8(U.transpose(1, 2, 0).reshape(-1, 300)); tap = lambda Z: np.stack([[q8(Z[:, i, j]) for j in range(m + 2)] for i in range(m + 2)]).transpose(2, 0, 1)
+    print(f"F({m}x{m},3x3): multiplications {9 * m * m} -> {(m + 2) ** 2} ({9 * m * m / (m + 2) ** 2:.2f}x fewer) | error in float {e(y(U, V)):.0e}"
+          f" | INT8 in the transformed domain {e(y(q8(U), q8(V))):.3f} | with one scale per tap {e(y(tap(U), tap(V))):.3f}")
+```
+
+```text
+F(2x2,3x3): multiplications 36 -> 16 (2.25x fewer) | error in float 2e-16 | INT8 in the transformed domain 0.021 | with one scale per tap 0.017
+F(4x4,3x3): multiplications 144 -> 36 (4.00x fewer) | error in float 1e-15 | INT8 in the transformed domain 1.100 | with one scale per tap 0.105
+```
+
+That is why CPU libraries use F(4×4) for FP32 and often F(2×2), or wider intermediates, for INT8. Per-tap scales or Winograd-aware QAT make the larger tile usable. Winograd applies only to stride-1 convolutions with small kernels, so it favours VGG- and RepVGG-style networks and does nothing for 1×1 or depthwise-heavy ones. It also conflicts with weight sparsity: the transformed kernel is dense.
+
 ## Memory planning and buffer reuse
 
 {% include spec.html id="memplan" %}
@@ -236,6 +273,37 @@ one buffer per tensor: 3000 KB | greedy arena: 1400 KB | lower bound (peak live)
 
 Beyond planning, the execution order itself can be changed to reduce the peak (re-ordering branches), and for microcontrollers **patch-based inference** (MCUNetV2) runs the memory-heavy early layers patch by patch so the largest activation never exists in full.
 
+### Patch-based inference: when the first layers do not fit
+
+{% include spec.html id="patchinf" %}
+
+On a microcontroller the limit is peak SRAM, and a CNN’s peak is nearly always in its first few layers, where resolution is high. **MCUNetV2** (Lin et al., 2021) runs that first stage one image patch at a time and joins the results once the resolution has dropped. Patches must overlap by the receptive field of the stage, and that overlap is computed twice.
+
+```python
+# Peak activation memory (INT8 bytes) of the first stage of a small MobileNet-like CNN: (kernel, stride, output channels)
+stage, H, Cin = [(3, 2, 16), (3, 1, 16), (3, 2, 24), (3, 1, 24), (3, 2, 40)], 160, 3
+def run(size):                                                    # size of the square input region -> (peak bytes, MACs)
+    h, c, peak, macs = size, Cin, 0, 0
+    for k, s, out in stage:
+        o = -(-h // s); peak = max(peak, h * h * c + o * o * out); macs += o * o * out * c * k * k; h, c = o, out
+    return peak, macs, h
+halo = 0                                                           # extra input pixels needed on each side, from the last layer back
+for k, s, _ in reversed(stage): halo = halo * s + (k // 2)
+full, m0, out = run(H); joined = out * out * stage[-1][2]
+print(f"whole image: peak {full / 1024:.0f} KB, {m0 / 1e6:.1f} M MACs; stage output {joined / 1024:.0f} KB; halo {halo} px per side")
+for n in (2, 4, 5):
+    p, m, _ = run(H // n + 2 * halo); print(f"{n}x{n} patches: peak {(p + joined) / 1024:5.0f} KB (output buffer included), {n * n * m / m0:.2f}x the MACs of this stage")
+```
+
+```text
+whole image: peak 200 KB, 34.8 M MACs; stage output 16 KB; halo 13 px per side
+2x2 patches: peak   103 KB (output buffer included), 1.80x the MACs of this stage
+4x4 patches: peak    50 KB (output buffer included), 2.84x the MACs of this stage
+5x5 patches: peak    42 KB (output buffer included), 3.45x the MACs of this stage
+```
+
+The count above pads every patch on all sides, so it is a slight overestimate. MCUNetV2 also moves receptive field from the early stage to the later ones during architecture search, which shrinks the halo.
+
 ## Graph partitioning and placement
 
 {% include spec.html id="partition" %}
@@ -298,6 +366,17 @@ def matmul_kernel(a_ptr, b_ptr, c_ptr, M, N, K, BM: tl.constexpr, BN: tl.constex
 <p>Fusion is constrained by what a single kernel can keep on chip. Blackwell-class GPUs, wafer-scale chips and dataflow fabrics keep much more on chip, so the natural fusion boundary moves from “an operator” to “a layer” to “the whole model” (Chapter 19). At what point does graph optimization stop being a set of passes and become the hardware mapping problem itself?</p>
 </div>
 
+## Crossing over: compilers do not care what the model is called
+
+| CNN practice | LLM counterpart |
+|---|---|
+| Fold BatchNorm into the convolution | Fold smoothing scales and rotations into the neighbouring weights |
+| Conv + ReLU + requantize fusion | Fused attention kernels (FlashAttention) and gated-MLP fusion |
+| Patch-based inference to bound peak memory | Chunked prefill: process a long prompt in pieces |
+| Tiling to fit on-chip SRAM | Block-wise matmul scheduling, KV-cache paging |
+| Winograd: fewer multiplications for 3×3 | No common equivalent. Strassen-type matmuls exist but lose precision, and tensor cores are already cheap |
+| Q/DQ placement decides which kernels are selected | The same in ONNX and TensorRT for transformer exports. ModelOpt’s ONNX Autotune (2026) searches placements and keeps only those that measure faster |
+
 ## Key Takeaways
 
 - BatchNorm folds exactly into the preceding conv; fold before calibrating, simulate during QAT.
@@ -306,6 +385,8 @@ def matmul_kernel(a_ptr, b_ptr, c_ptr, M, N, K, BM: tl.constexpr, BN: tl.constex
 - Layouts must match the kernel; larger tiles (more SRAM) raise arithmetic intensity.
 - Memory planning packs tensors by lifetime into one arena near the peak-live lower bound — the deployability test on MCUs and NPUs.
 - Partition to avoid fallback cliffs; auto-tune per shape on the real device.
+- Winograd removes 2.25× to 4× of the multiplications of 3×3 stride-1 convolutions, at the price of numerical range; INT8 needs small tiles or per-tap scales.
+- Patch-based inference trades a little recomputation for a much lower memory peak on microcontrollers.
 
 ## Check Yourself
 
@@ -337,6 +418,9 @@ def matmul_kernel(a_ptr, b_ptr, c_ptr, M, N, K, BM: tl.constexpr, BN: tl.constex
 | Bring Your Own Codegen to Deep Learning Compiler | Chen et al., 2021 | [arXiv:2105.03215](https://arxiv.org/abs/2105.03215) | Partitioning to accelerators |
 | ONNX Runtime graph optimizations | Microsoft | [docs](https://onnxruntime.ai/docs/performance/model-optimizations/graph-optimizations.html) | Optimization levels |
 | Triton | Tillet et al., MAPL 2019 | [doi](https://doi.org/10.1145/3315508.3329973) | Autotuned GPU kernels |
+| Fast Algorithms for Convolutional Neural Networks | Lavin & Gray, CVPR 2016 | [arXiv:1509.09308](https://arxiv.org/abs/1509.09308) | Winograd convolution |
+| Going Further With Winograd Convolutions: Tap-Wise Quantization | 2022 | [arXiv:2209.12982](https://arxiv.org/abs/2209.12982) | Per-tap scales for F(4×4) |
+| MCUNetV2 | Lin et al., NeurIPS 2021 | [arXiv:2110.15352](https://arxiv.org/abs/2110.15352) | Patch-based inference |
 
 ---
 

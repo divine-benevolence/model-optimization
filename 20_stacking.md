@@ -1,6 +1,6 @@
 ---
 title: "Stacking Techniques"
-description: "Putting techniques together: why order matters, twelve ordering rules, a compatibility matrix of what composes, clashes or is redundant, fourteen ordered recipes for 2026 deployment targets, an interactive stack builder that checks any combination, anti-patterns, and how gains compound."
+description: "Putting techniques together: why order matters, twelve ordering rules, a compatibility matrix of what composes, clashes or is redundant, ordered recipes for 2026 deployment targets, an interactive stack builder that checks any combination, anti-patterns, and how gains compound."
 techniques: []
 related:
   - { id: langmod-qbench, why: "Benchmarks for the LLM quantization stacks." }
@@ -14,7 +14,7 @@ related:
 
 > **The one-sentence version:** Real deployments chain five to ten techniques, and the result depends as much on their order and their interactions as on the techniques themselves — prune before you quantize, recover before you compile, never apply two transforms to the same outlier, and train every downstream component against the compressed model you will actually ship.
 
-The previous nineteen chapters each focused on one lever. This chapter is about using them together: the rules for ordering, the pairs that help or hurt each other, fourteen recipes that work for common targets in 2026, and a builder that checks any stack you assemble.
+The previous chapters each focused on one lever. This chapter is about using them together: the rules for ordering, the pairs that help or hurt each other, the recipes that work for common targets in 2026, and a builder that checks any stack you assemble.
 
 ## Why order matters
 
@@ -46,7 +46,7 @@ Each cell summarises how the row and column techniques interact when both are in
 
 <div class="wide" id="compat" data-ids="bnfold,cle,smooth,quarot,spin,gptq,awq,adaround,mse,fp4wa,kvq,qat,qad,lora,qlora,nm,sparsegpt,wanda,llmstruct,expertprune,specdec,lptrain"><noscript>A matrix of 22 key techniques showing which pairs compose, require ordering, are redundant or clash. The same data is in techniques.json (stacks_with, clashes_with).</noscript></div>
 
-## Fourteen recipes
+## Ordered recipes {#fourteen-recipes}
 
 These are the stacks the [Technique Finder](finder.html) proposes. Each step links to the section that explains it.
 
@@ -65,6 +65,10 @@ These are the stacks the [Technique Finder](finder.html) proposes. Each step lin
 {% include recipe.html id="moe-memory" %}
 
 {% include recipe.html id="cnn-npu" %}
+
+{% include recipe.html id="cnn-w4a8" %}
+
+{% include recipe.html id="cnn-detector" %}
 
 {% include recipe.html id="cnn-mcu" %}
 

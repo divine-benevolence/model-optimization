@@ -1,12 +1,12 @@
-{%- comment -%} The Table of 99 Techniques. Columns = families. Tiles link to the spec card; mo-atlas.js adds the detail drawer. {%- endcomment -%}
+{%- comment -%} The Table of Techniques. Columns = families. Tiles link to the spec card; mo-atlas.js adds the detail drawer. {%- endcomment -%}
 <div class="ptable-wrap">
-<div class="ptable" id="ptable" role="list" aria-label="The Table of 99 Techniques">
+<div class="ptable" id="ptable" role="list" aria-label="The Table of Techniques">
 {%- for f in site.data.families -%}
 {%- assign items = site.data.techniques | where: "fam", f.id %}
 <div class="pt-col{% if f.id == 'qat' or f.id == 'sp' or f.id == 'lr' or f.id == 'graph' %} gapl{% endif %}" role="presentation">
 <div class="pt-fam {{ f.b }}">{{ f.name }}</div>
 {%- for t in items %}
-<a class="el {{ f.b }}" role="listitem" id="{{ t.id }}" href="{{ t.ch | append: '.html#t-' | append: t.id | relative_url }}" data-id="{{ t.id }}" data-ch="{{ t.ch }}" title="{{ t.name }} — {{ t.what | escape }}"><span class="el-n">{{ t.n }}</span><span class="el-y">{{ t.year | slice: 2, 2 }}</span><span class="el-s">{{ t.sym }}</span><span class="el-t">{{ t.name }}</span></a>
+<a class="el {{ f.b }}" role="listitem" id="{{ t.id }}" href="{{ t.ch | append: '.html#t-' | append: t.id | relative_url }}" data-id="{{ t.id }}" data-ch="{{ t.ch }}" title="{{ t.name }} — designed for {{ t.design | escape }}. {{ t.what | escape }}"><span class="el-n">{{ t.n }}</span><span class="el-y">{{ t.year | slice: 2, 2 }}</span><span class="el-s">{{ t.sym }}</span><span class="el-t">{{ t.name }}</span></a>
 {%- endfor %}
 </div>
 {%- endfor %}

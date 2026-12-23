@@ -1,0 +1,15 @@
+{%- comment -%} Measured CNN results from _data/crossover.yml (tools/crossover_bench.py --export).
+Usage: {% include xres.html rows="w4-rtn-mse,w4-gptq" cap="…" %}; optional metric="agree" (default) | "top1", nets="resnet18,mobilenetv2" {%- endcomment -%}
+{%- assign metric = include.metric | default: "agree" -%}
+{%- assign nets = include.nets | default: "resnet18,mobilenetv2" | split: "," -%}
+{%- assign rows = include.rows | split: "," -%}
+<div class="xres">
+<div class="xres-h"><b>{{ include.cap }}</b><span>{% if metric == "top1" %}top-1 accuracy{% else %}agreement with the FP32 network{% endif %}, % of 1,000 images · run here</span></div>
+<div class="xres-t" role="table" aria-label="{{ include.cap | escape }}">
+<div class="xres-r xres-hd" role="row"><span role="columnheader">method</span>{% for n in nets %}<span role="columnheader">{{ site.data.crossover[n].name }}</span>{% endfor %}</div>
+{%- for r in rows %}
+<div class="xres-r" role="row"><span role="cell">{{ site.data.crossover.labels[r] }}</span>{% for n in nets %}{% assign d = site.data.crossover[n].rows[r] %}<span role="cell">{% if d %}<progress max="100" value="{{ d[metric] }}" aria-hidden="true"></progress><b>{{ d[metric] }}</b>{% else %}–{% endif %}</span>{% endfor %}</div>
+{%- endfor %}
+</div>
+<p class="xres-n">Imagenette validation images scored against all 1,000 ImageNet classes; 256 other images for calibration; per-channel weights; first and last layer at 8 bits. Compare rows, not with published ImageNet numbers. Script: <a href="https://github.com/divine-benevolence/model-optimization/blob/main/tools/crossover_bench.py">tools/crossover_bench.py</a>.</p>
+</div>

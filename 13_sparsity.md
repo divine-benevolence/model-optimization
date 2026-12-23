@@ -1,7 +1,7 @@
 ---
 title: "Sparsity Patterns"
 description: "When zeros become speed: unstructured vs structured sparsity, storage formats and their break-even points, N:M semi-structured sparsity and sparse tensor cores, block sparsity, activation sparsity (ReLUfication, TEAL), contextual sparsity (Deja Vu, PowerInfer) and why batching erodes it."
-techniques: [nm, blocksp, actsp, dynsp]
+techniques: [nm, blocksp, actsp, dynsp, pattern, rigl]
 related:
   - { id: langmod-moe, why: "Mixture of experts — conditional sparsity designed into the architecture." }
   - { id: langmod-gpu, why: "Tensor cores, memory bandwidth and why skipping work is hard on GPUs." }
@@ -137,6 +137,31 @@ y = linear(torch.randn(2048, 4096, dtype=torch.half, device="cuda"))   # runs on
 
 Zero whole tiles — 16×16, 32×32 or the hardware’s MMA tile — and a kernel can skip a tile with one index check and run dense tensor-core math on the rest. Block sparsity costs more accuracy than unstructured at the same density (it removes groups that contain some important weights), so it needs training-time pruning (block movement pruning, Lagunas et al., 2021) and pays off at high sparsity, 70–90 %. It is also how *attention* sparsity is implemented (block-sparse attention masks, Chapter 17’s companion techniques).
 
+## Kernel patterns for CNNs
+
+{% include spec.html id="pattern" %}
+
+A 3×3 kernel has nine weights, too few for a block and awkward for 2:4. **PatDNN** (Niu et al., 2020) lets every kernel keep exactly four weights, but only in one of a small set of shapes, and removes some kernels completely (*connectivity pruning*). The compiler then groups kernels with the same shape and generates straight-line SIMD code for each group. There are no per-weight indices and no branches.
+
+```python
+import numpy as np
+from itertools import combinations
+rng = np.random.default_rng(0)
+K = rng.standard_normal((4096, 9)) * np.array([.7, 1, .7, 1, 1.5, 1, .7, 1, .7])    # trained 3x3 kernels are strongest in the centre
+E = K ** 2; tot = E.sum()
+shapes = np.array([[i in c or i == 4 for i in range(9)] for c in combinations([0, 1, 2, 3, 5, 6, 7, 8], 3)])   # centre + any 3 others: 56 shapes
+count = np.bincount((E @ shapes.T).argmax(1), minlength=len(shapes)); top = shapes[np.argsort(-count)[:8]]        # keep the 8 most popular
+print(f"energy kept with 4 of 9 weights: any 4 {np.sort(E, 1)[:, -4:].sum() / tot:.3f} | 56 shapes {(E @ shapes.T).max(1).sum() / tot:.3f} | 8 shapes {(E @ top.T).max(1).sum() / tot:.3f}")
+print(f"index bits per kernel: any 4 -> {np.log2(126):.1f}, 8 shapes -> 3")
+```
+
+```text
+energy kept with 4 of 9 weights: any 4 0.887 | 56 shapes 0.870 | 8 shapes 0.798
+index bits per kernel: any 4 -> 7.0, 8 shapes -> 3
+```
+
+Eight shapes keep about 90 % of what free choice would (0.798 of 0.887), and retraining recovers the rest. The catch is the compiler: without pattern-aware code generation these are ordinary zeros and nothing gets faster.
+
 ## Activation sparsity
 
 {% include spec.html id="actsp" %}
@@ -212,6 +237,22 @@ That is why contextual sparsity targets local, latency-bound inference, and why 
 <p>Weight sparsity, activation sparsity, MoE routing and low-bit quantization all remove “unneeded” information, and they compose poorly in practice — each assumes the others are absent. Is there a unified description (bits per useful MAC?) under which the best combination for a given chip can be optimised directly?</p>
 </div>
 
+## Training sparse from the start
+
+{% include spec.html id="rigl" %}
+
+Pruning needs a dense network first. **RigL** (Evci et al., 2020) never trains one. It starts from a random sparse mask, and every few hundred steps it *drops* the active weights with the smallest magnitude and *grows* the same number of inactive ones where the loss gradient is largest. Memory and compute stay at the sparse level, apart from the occasional dense gradient. The authors report matching or beating dense-to-sparse pruning on ResNet-50 when training runs longer. It is most useful where sparse kernels exist, on CPUs, FPGAs and sparse accelerators.
+
+## Crossing over: sparsity between CNNs and LLMs
+
+| Idea | From | On the other side |
+|---|---|---|
+| 2:4 with one-shot masks | LLMs (SparseGPT, Wanda) | Works on CNN convolutions after flattening each kernel. The four weights of a group should run along the *input channels*, which is the layout tensor cores expect. TensorRT accelerates 2:4 convolutions as well as matrix products |
+| Kernel patterns | CNNs | 2:4 *is* a pattern set: 6 shapes of 4 positions. The lesson “limit the shapes, then compile for them” came from both sides |
+| ReLU activation sparsity | CNNs | LLM feed-forward layers lost it with GELU and SwiGLU. Work on ReLU-fied LLMs brings it back, and Deja Vu predicts it |
+| Contextual sparsity | LLMs | The CNN relative is spatial: skip background regions, or reuse unchanged areas between video frames |
+| Zero-aware accelerators (EIE, SCNN) | CNNs | Sparse units in recent LLM and FPGA designs reuse the same compressed formats |
+
 ## Key Takeaways
 
 - A zero is only speed if the hardware skips it; pattern matters more than count.
@@ -219,6 +260,8 @@ That is why contextual sparsity targets local, latency-bound inference, and why 
 - 2:4 sparsity runs on sparse tensor cores at up to 2× GEMM throughput, with accuracy close to unstructured 50 % after a retrain or a one-shot prune plus recovery.
 - Block sparsity amortises indices over tiles and pays at 70–90 %; channel pruning is just a smaller dense model.
 - Activation and contextual sparsity save bytes at batch 1, but batching computes the union of active sets — MoE is the batch-friendly form of conditional computation.
+- Kernel patterns give CNNs near-free choice of weights with regular code, but only with a compiler that knows the patterns.
+- RigL trains sparse from the first step by dropping small weights and growing where gradients are large.
 
 ## Check Yourself
 
@@ -248,6 +291,8 @@ That is why contextual sparsity targets local, latency-bound inference, and why 
 | Deja Vu | Liu et al., ICML 2023 | [arXiv:2310.17157](https://arxiv.org/abs/2310.17157) | Contextual sparsity predictors |
 | PowerInfer | Song et al., SOSP 2024 | [arXiv:2312.12456](https://arxiv.org/abs/2312.12456) | Hot/cold neuron GPU–CPU split |
 | torch.sparse semi-structured | PyTorch | [docs](https://docs.pytorch.org/docs/stable/sparse.html) | 2:4 API |
+| PatDNN | Niu et al., ASPLOS 2020 | [arXiv:2001.00138](https://arxiv.org/abs/2001.00138) | Pattern and connectivity pruning with a compiler |
+| Rigging the Lottery: Making All Tickets Winners (RigL) | Evci et al., ICML 2020 | [arXiv:1911.11134](https://arxiv.org/abs/1911.11134) | Dynamic sparse training |
 
 ---
 

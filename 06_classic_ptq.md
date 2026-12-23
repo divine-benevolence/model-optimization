@@ -1,7 +1,7 @@
 ---
 title: "Classic PTQ: Equalize, Correct, Round"
 description: "The post-training toolbox that made per-tensor INT8 and then 4-bit CNNs work without retraining: cross-layer equalization, bias correction, BatchNorm re-estimation, data-free quantization (DFQ, ZeroQ), AdaRound, BRECQ, QDrop, Sequential MSE and AdaScale — with runnable PyTorch."
-techniques: [cle, bc, bnre, dfq, adaround, brecq, qdrop, seqmse, adascale]
+techniques: [cle, bc, bnre, dfq, adaround, brecq, qdrop, seqmse, adascale, adaquant, obq, vitptq, zsq]
 related:
   - { id: vision, why: "The CNN and ViT architectures these methods were developed on." }
   - { id: weight-analysis, why: "Per-channel weight ranges — the diagnostic that tells you CLE is needed." }
@@ -173,6 +173,14 @@ re-estimated     : BN output mean |mu| 0.011, std 1.002
 </div>
 </figure>
 
+### When synthetic images are not enough: a generator
+
+{% include spec.html id="zsq" %}
+
+ZeroQ optimises a batch of images directly. That is enough to calibrate INT8 ranges, but reconstruction at 4 bits and below needs more varied inputs. **GDFQ** (Xu et al., 2020) trains a small generator whose images match the stored BatchNorm statistics *and* are classified as a requested class. **GENIE** (Jeon et al., 2023) optimises the generator’s latent codes together with the generator, then runs a block reconstruction on the result. With these, data-free results come close to those obtained with real calibration images at W4A4 (reported).
+
+One limit is worth knowing before you plan around it: the trick depends on stored BatchNorm statistics. A vision transformer or ConvNeXt has LayerNorm, stores none, and needs either real images or a method designed for it.
+
 ## AdaRound: learning to round
 
 {% include spec.html id="adaround" %}
@@ -241,6 +249,57 @@ print(f"{bits}-bit output MSE: RTN {err(W_rtn):.3e} | AdaRound {err(W_ada):.3e} 
 <div class="callout practice"><span class="ct">In practice</span>
 <p>Run AdaRound layer by layer in network order, feeding each layer the outputs of the <em>already-quantized</em> upstream so it corrects accumulated error. 10 000 iterations per layer on ~1 000 images is the paper’s setting; AIMET defaults are similar. AdaRound composes with CLE and bias correction (do them first) and is pointless before QAT — QAT re-learns the weights and overwrites the rounding.</p>
 </div>
+
+### AdaQuant: let the weights move too
+
+{% include spec.html id="adaquant" %}
+
+AdaRound allows each weight two values: the grid point below it and the one above. **AdaQuant** (Hubara et al., 2021) drops that restriction. It optimises a continuous correction $V$ to the weights, together with the scales, through a straight-through quantizer:
+
+$$\min_{V,\,s_w,\,s_x}\ \big\| W X - Q_{s_w}(W + V)\, Q_{s_x}(X) \big\|_F^2 .$$
+
+More freedom gives a lower calibration error, and also more room to overfit. The authors’ rule of thumb is to use AdaQuant when you have more samples than unknowns per output, and to fall back to scale-only tuning for layers with fewer. The paper added two pieces that became standard: an **integer program** that assigns bits per layer from measured losses, and BatchNorm re-tuning at the end.
+
+## Optimal Brain Quantization: the Hessian route
+
+{% include spec.html id="obq" %}
+
+AdaRound finds good roundings by gradient descent. There is a direct way too, and it is where GPTQ comes from. For one output row $w$ with inputs $X$, the layer error is an exact quadratic with Hessian $H = 2XX^\top$. If weight $p$ is forced to its grid value, the best response of all the others is known in closed form:
+
+$$\delta w = -\frac{w_p - q_p}{[H^{-1}]_{pp}}\, H^{-1}_{:,p}, \qquad \text{error increase} = \frac{(w_p - q_p)^2}{2\,[H^{-1}]_{pp}} .$$
+
+**Optimal Brain Quantization** (Frantar & Alistarh, 2022) applies this one weight at a time, always choosing the weight that is cheapest to fix next, and updates $H^{-1}$ after each step. The authors evaluated it on ResNets, YOLOv5 and BERT. A convolution becomes a linear layer once its input is unfolded into patches, which is worked out in [Chapter 7](07_llm_weight_only.md#gptq-on-convolutions).
+
+```python
+import numpy as np
+rng = np.random.default_rng(0)
+d_out, d_in, n = 64, 72, 2048                                    # e.g. a 3x3 conv with 8 input channels: 8 * 9 = 72 inputs per output
+L = rng.standard_normal((d_in, 12)); X = np.maximum(L @ rng.standard_normal((12, n)) * .4 + .5 * rng.standard_normal((d_in, n)), 0)   # correlated, post-ReLU
+W = rng.standard_normal((d_out, d_in)) * 0.05
+bits = 3; s = np.abs(W).max(1) / (2 ** (bits - 1) - 1)           # one scale per output channel
+q = lambda v, sc: np.clip(np.round(v / sc), -2 ** (bits - 1), 2 ** (bits - 1) - 1) * sc
+H = 2 * X @ X.T / n; H += .01 * np.mean(np.diag(H)) * np.eye(d_in); Hi0 = np.linalg.inv(H)
+
+def brain(order):                                                 # order: "greedy" (OBQ) or "fixed" (GPTQ)
+    Q = np.zeros_like(W)
+    for r in range(d_out):
+        w, Hi, left = W[r].copy(), Hi0.copy(), np.ones(d_in, bool)
+        for step in range(d_in):
+            if order == "greedy":
+                cost = (w - q(w, s[r])) ** 2 / np.diag(Hi).clip(1e-12); cost[~left] = np.inf; p = int(cost.argmin())
+            else: p = step
+            v = q(w[p], s[r]); w -= (w[p] - v) / Hi[p, p] * Hi[:, p]; w[p] = Q[r, p] = v; left[p] = False
+            Hi -= np.outer(Hi[:, p], Hi[p]) / Hi[p, p]; Hi[p] = Hi[:, p] = 0; Hi[p, p] = 1e-12
+    return Q
+err = lambda Q: np.linalg.norm((W - Q) @ X) ** 2 / np.linalg.norm(W @ X) ** 2
+print(f"W{bits} output error: nearest {err(q(W, s[:, None])):.4f} | fixed order (GPTQ) {err(brain('fixed')):.4f} | greedy order (OBQ) {err(brain('greedy')):.4f}")
+```
+
+```text
+W3 output error: nearest 0.0764 | fixed order (GPTQ) 0.0261 | greedy order (OBQ) 0.0241
+```
+
+The greedy order costs one inverse Hessian *per output row*. That is fine for a CNN with a few hundred rows and far too much for an LLM. GPTQ noticed that a fixed order loses little, and lets all rows share a single factorisation.
 
 ## BRECQ and QDrop: reconstruct blocks, not layers
 
@@ -314,6 +373,36 @@ output-MSE clip (SeqMSE)   output SQNR 15.93 dB
 
 **AdaScale** (AIMET, experimental in 2025) is the gradient-based sibling for LLMs: per transformer block, learn the weight scales and clipping thresholds by gradient descent against the FP block output — the same idea as OmniQuant’s learnable weight clipping (Chapter 8) — recovering INT4 weight loss without touching the weights themselves.
 
+## PTQ for vision transformers
+
+{% include spec.html id="vitptq" %}
+
+A ViT is a transformer that gets deployed like a CNN: image inputs, a phone or camera NPU, fixed scales. Two of its activations break a uniform fixed-scale grid.
+
+- **After LayerNorm**, channel ranges differ widely, and an NPU wants one scale for the tensor. RepQ-ViT (Li et al., 2023) calibrates per channel first, then folds the per-channel factors into the LayerNorm parameters and the next layer’s weights. The deployed graph has a single scale again. It is the same move as cross-layer equalization.
+- **After softmax**, most attention values are tiny and a few are close to 1. A uniform grid spends nearly all of its levels on the empty upper range. A **logarithmic** grid (log2, or log√2 for finer steps) puts its levels where the values are, and multiplying by a power of two is a shift.
+
+```python
+import numpy as np
+rng = np.random.default_rng(0)
+logits = rng.standard_normal((512, 197)) * 1.8                    # attention rows of a ViT with 197 tokens
+A = np.exp(logits); A /= A.sum(1, keepdims=True); V = rng.standard_normal((197, 64))
+bits = 4; n = 2 ** bits - 1
+uniform = lambda a: np.round(a / a.max() * n) / n * a.max()
+uclip = min((np.clip(np.round(A / (c / n)), 0, n) * c / n for c in np.linspace(.01, A.max(), 60)), key=lambda q: ((q - A) ** 2).mean())
+logq = lambda a, r: np.where((k := np.round(-r * np.log2(a / a.max()))) <= n, 2.0 ** (-np.minimum(k, n) / r) * a.max(), 0)   # r = 1: log2, r = 2: log sqrt2
+err = lambda q: np.linalg.norm((q - A) @ V) ** 2 / np.linalg.norm(A @ V) ** 2
+print(f"values below 1 % : {(A < .01).mean():.0%}")
+print(f"4-bit error of A·V: uniform {err(uniform(A)):.3f} | uniform, best clip {err(uclip):.3f} | log2 {err(logq(A, 1)):.3f} | log-sqrt2 {err(logq(A, 2)):.3f}")
+```
+
+```text
+values below 1 % : 89%
+4-bit error of A·V: uniform 0.117 | uniform, best clip 0.066 | log2 0.039 | log-sqrt2 0.015
+```
+
+At INT8 you rarely need any of this: per-channel weights and per-token or percentile ranges are usually enough. At W4A4, the methods above are what separates a working ViT from a broken one. In 2026 a second option gained ground, borrowed from LLMs: Hadamard rotations (Chapter 8).
+
 ## The edge PTQ pipeline
 
 These methods compose in a fixed order. This is the recipe AIMET, NNCF and most NPU vendors converge on for per-tensor INT8 CNNs (and INT4 weights where supported):
@@ -328,6 +417,30 @@ These methods compose in a fixed order. This is the recipe AIMET, NNCF and most 
 <p>AdaRound, BRECQ and QDrop each move the objective a little closer to the true task loss — layer output, block output with Fisher weights, robustness to downstream noise. With modern GPUs, full-network reconstruction on a few thousand samples is affordable. Why does it still overfit, and is the answer more data, better regularisation, or distillation (Chapter 11)?</p>
 </div>
 
+## Crossing over: what LLMs took from here
+
+Nearly every idea in this chapter has a descendant in the next two. Knowing the pairs saves learning them twice.
+
+| CNN method (this chapter) | What changed on the way | LLM method |
+|---|---|---|
+| Cross-layer equalization | ReLU allowed a scale to pass *between* two layers. LayerNorm does not, so the scale moves between the norm and the next linear layer, and is chosen from activations | SmoothQuant, AWQ |
+| Optimal Brain Quantization | A fixed column order lets all rows share one Cholesky factor | GPTQ |
+| AdaRound | Signed gradient descent, 200 steps on a whole block, clip ranges learned as well | AutoRound |
+| BRECQ | Block = one decoder layer; the Fisher weight is dropped | OmniQuant, EfficientQAT phase 1 |
+| ZeroQ, GDFQ | The model is itself a generator, so it samples its own calibration text | LLM-QAT, self-generated calibration |
+| Bias correction | Mostly unnecessary: LayerNorm and near zero-mean inputs hide the shift | – |
+| BatchNorm re-estimation | No equivalent, because no running statistics are stored | – |
+
+And in the other direction, bias correction deserves more respect than it gets from people arriving from LLMs. We quantized two CNNs to 4-bit weights with and without it:
+
+{% include xres.html rows="w4-rtn-mse,w4-rtn-mse-bc,w4-awq,w4-awq-bc,w4-gptq,w4-gptq-bc" cap="Bias correction on 4-bit CNN weights" %}
+
+Post-ReLU inputs have a positive mean, so any systematic weight error becomes a shift of the output mean, and it adds up over the layers. Subtracting it costs one forward pass. Do it **before** you judge a rounding method: without it you mostly compare how large a shift each method happens to leave behind.
+
+<div class="callout pitfall"><span class="ct">Pitfall — re-estimating BatchNorm on the wrong images</span>
+<p>BatchNorm re-estimation repairs statistics that compression has changed. It also replaces good statistics with whatever your images contain. Our calibration set has only 10 of the 1,000 ImageNet classes. Re-estimating the <em>untouched</em> FP32 network on it lowered agreement with the original to {{ site.data.crossover.resnet18.rows["fp32-bn"].agree }} % on ResNet-18, and GPTQ W4 fell from {{ site.data.crossover.resnet18.rows["w4-gptq"].agree }} % to {{ site.data.crossover.resnet18.rows["w4-gptq-bn"].agree }} %. Run this control first: re-estimate the original network and check that nothing changes. If it does, your images are not representative, or too few.</p>
+</div>
+
 ## Key Takeaways
 
 - Positive homogeneity lets CLE move scale between consecutive layers for free, equalising per-channel ranges so per-tensor INT8 works.
@@ -336,6 +449,9 @@ These methods compose in a fixed order. This is the recipe AIMET, NNCF and most 
 - Data-free PTQ is possible: DFQ from BN statistics, ZeroQ by synthesising inputs that match them.
 - Rounding to nearest is not optimal; AdaRound learns up/down per weight against the layer output, BRECQ per block with Fisher weights, QDrop with robustness to activation noise.
 - Sequential MSE gets much of the benefit by grid-searching per-channel clipping against output error, no gradients needed.
+- OBQ rounds one weight at a time and lets the others absorb the error through the inverse Hessian. GPTQ is OBQ with a fixed order.
+- Vision transformers need per-channel calibration after LayerNorm and a logarithmic grid after softmax to survive at 4 bits.
+- On CNNs, always apply bias correction before comparing rounding methods. Re-estimate BatchNorm only on images that represent the training data.
 
 ## Check Yourself
 
@@ -349,6 +465,8 @@ These methods compose in a fixed order. This is the recipe AIMET, NNCF and most 
 <p>At inference, block k’s output is quantized before block k+1 sees it, perturbing its input. Training block k’s rounding under random partial activation quantization makes the solution robust to that perturbation (a flatter minimum), which generalises better from the small calibration set.</p></details>
 <details class="check"><summary>Sequential MSE and AdaRound both use output error. What is the practical difference?</summary>
 <p>Sequential MSE only chooses each channel’s scale/clip by grid search (no gradients, seconds per layer); AdaRound learns a rounding variable for every weight by gradient descent (minutes per layer). AdaRound has more freedom and usually wins at very low bits; SeqMSE is much cheaper and captures most of the gain at 4 bits.</p></details>
+<details class="check"><summary>Why could OBQ be used on ResNet-50 but not on a 70 B language model?</summary>
+<p>Its greedy order differs per output row, so every row needs its own inverse Hessian, updated after each weight. A CNN layer has a few hundred rows; an LLM layer has thousands, each with thousands of inputs. GPTQ uses one fixed order, so all rows share a single factorisation.</p></details>
 
 ## References
 
@@ -363,6 +481,10 @@ These methods compose in a fixed order. This is the recipe AIMET, NNCF and most 
 | AIMET: Sequential MSE | Qualcomm | [docs](https://quic.github.io/aimet-pages/AimetDocs/featureguide/seq_mse.html) | SeqMSE |
 | AIMET: AdaScale | Qualcomm | [docs](https://quic.github.io/aimet-pages/AimetDocs/featureguide/adascale.html) | AdaScale |
 | Accurate Post Training Quantization With Small Calibration Sets (AdaQuant) | Hubara et al., ICML 2021 | [arXiv:2006.10518](https://arxiv.org/abs/2006.10518) | Layer-wise weight optimisation variant |
+| Optimal Brain Compression (OBQ) | Frantar & Alistarh, NeurIPS 2022 | [arXiv:2208.11580](https://arxiv.org/abs/2208.11580) | Greedy Hessian-aware rounding for CNNs |
+| RepQ-ViT | Li et al., ICCV 2023 | [arXiv:2212.08254](https://arxiv.org/abs/2212.08254) | Scale reparameterization, log√2 attention quantizer |
+| Generative Low-bitwidth Data Free Quantization (GDFQ) | Xu et al., ECCV 2020 | [arXiv:2003.03603](https://arxiv.org/abs/2003.03603) | Generator matched to BatchNorm statistics |
+| GENIE: Show Me the Data for Quantization | Jeon et al., CVPR 2023 | [arXiv:2212.04780](https://arxiv.org/abs/2212.04780) | Latent-optimised zero-shot quantization |
 
 ---
 

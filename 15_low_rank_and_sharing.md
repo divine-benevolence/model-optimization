@@ -228,6 +228,19 @@ Palettes share values within a tensor. Other schemes share across a model: **Has
 <p>Low-rank branches absorb outliers; rotations spread them; block scales contain them. All three now work for 4-bit. Which one wins depends on the hardware: a fused low-rank branch costs extra memory traffic, a rotation costs an online transform, a block scale costs metadata bits. Is there a single framework that chooses among them per layer, given the kernel costs?</p>
 </div>
 
+## Crossing over: factors and codebooks
+
+**CNN → LLM.** Two current LLM ideas were tried on CNNs first.
+
+- *Product quantization.* “And the Bit Goes Down” (Stock et al., 2020) split ResNet-50’s filters into short sub-vectors, learned a codebook per layer, and chose codewords by the error of the layer’s **output** on real inputs instead of the error of the weights. The authors reported 76.1 % top-1 in 5 MB, a 20-fold reduction. AQLM and QuIP# ([Chapter 7](07_llm_weight_only.md)) use the same objective, with several additive codebooks or a lattice.
+- *Activation-aware factorisation.* Zhang et al. (2015) decomposed VGG layers to minimise the error of the responses. ASVD and SVD-LLM do this for transformer matrices.
+
+**LLM → CNN.** Three ideas travel well in the other direction.
+
+- *Low rank plus quantization.* SVDQuant puts the outlier energy into a small 16-bit low-rank branch and quantizes the rest to 4 bits. It was built for diffusion transformers, and it can be applied to the pointwise layers of a CNN, which hold most of its weights. The extra branch costs latency on an NPU, so compare it with simply keeping a few layers at 8 bits.
+- *LoRA.* A convolution factorises into a k×k layer with $r$ outputs followed by a 1×1 layer. That gives CNN adapters for a few megabytes per task or per camera site; PEFT supports `Conv2d` directly.
+- *Shared codebooks at load time.* Palettized CNNs on Apple hardware use grouped-channel lookup tables, just as LLM exports do. The difference is granularity: with few weights per filter, use one table per 8 to 16 channels, or the tables themselves become the overhead.
+
 ## Key Takeaways
 
 - Truncated SVD is optimal for weight error; whitening by the activation covariance (SVD-LLM) makes it optimal for output error.
@@ -263,6 +276,7 @@ Palettes share values within a tensor. Other schemes share across a model: **Has
 | Deep Compression | Han, Mao & Dally, ICLR 2016 | [arXiv:1510.00149](https://arxiv.org/abs/1510.00149) | Prune + cluster + Huffman |
 | Compressing Neural Networks with the Hashing Trick | Chen et al., ICML 2015 | [arXiv:1504.04788](https://arxiv.org/abs/1504.04788) | HashedNets |
 | coremltools: Palettization | Apple | [docs](https://apple.github.io/coremltools/docs-guides/source/opt-palettization-overview.html) | Palettized weights on Apple silicon |
+| And the Bit Goes Down | Stock et al., ICLR 2020 | [arXiv:1907.05686](https://arxiv.org/abs/1907.05686) | Output-aware product quantization of ResNet-50 |
 
 ---
 

@@ -1,7 +1,7 @@
 ---
 title: "Knowledge Distillation & QAD"
 description: "Learning from a teacher instead of labels: response (logit) distillation with temperature, feature and attention transfer, relation-based KD, self- and mutual distillation, data-free KD, sequence-level and on-policy distillation for LLMs, forward vs reverse KL, and quantization-aware distillation (QAD) — the 2026 recovery step for NVFP4."
-techniques: [kdlogit, kdfeat, kdrel, at, selfkd, dml, dfkd, seqkd, qad]
+techniques: [kdlogit, kdfeat, kdrel, at, selfkd, dml, dfkd, seqkd, qad, densekd, stepkd]
 related:
   - { id: langmod-kd, why: "Distilling language models end to end, including reasoning models." }
   - { id: langmod-qtech, why: "Where QAD sits in the 2026 NVFP4 checkpoint pipeline." }
@@ -123,6 +123,35 @@ attention-transfer map shape (8, 196), loss 0.0376
 FitNets hint loss 1.334 | MiniLM attention-KL 0.991
 ```
 
+## Distilling detectors and segmenters
+
+{% include spec.html id="densekd" %}
+
+A classifier has one output; a detector has thousands of positions, and most of them are background. Plain feature matching spends its loss on sky and road. Two fixes became standard:
+
+- **Channel-wise distillation (CWD)** (Shu et al., 2021): turn each channel of the feature or logit map into a probability distribution over *positions* with a softmax, then use KL. Each channel then says “look here”, and flat background counts for less.
+- **Focal and global distillation (FGD)** (Yang et al., 2022): separate foreground from background using the ground-truth boxes, weight by object size and attention, and add a term for relations across the image.
+
+```python
+import torch, torch.nn.functional as F
+torch.manual_seed(0)
+def cwd(s, t, T=4.0):                                              # s, t: (N, C, H, W); softmax over positions, per channel
+    n, c = s.shape[:2]; s, t = s.flatten(2) / T, t.flatten(2) / T
+    return T * T * F.kl_div(F.log_softmax(s, -1), F.log_softmax(t, -1), log_target=True, reduction="sum") / (n * c)
+teacher = 0.3 * torch.randn(1, 8, 40, 40); obj = (slice(None), slice(None), slice(10, 16), slice(20, 27)); teacher[obj] += 6.0
+share = {}
+for name, loss in (("MSE", lambda s: F.mse_loss(s, teacher)), ("CWD", lambda s: cwd(s, teacher))):
+    s = (0.3 * torch.randn_like(teacher)).requires_grad_(); loss(s).backward(); g = s.grad.abs()
+    share[name] = (g[obj].mean() / g.mean()).item()
+print("object covers", f"{6 * 7 / 1600:.1%} of the map; gradient there relative to average:", {k: round(v, 1) for k, v in share.items()})
+```
+
+```text
+object covers 2.6% of the map; gradient there relative to average: {'MSE': 12.2, 'CWD': 16.6}
+```
+
+Distil the neck (FPN) features and the classification logits first; box regression needs a teacher only where the teacher’s box is better than the student’s. This is also the recovery step after pruning a YOLO model ([Chapter 14](14_pruning.md)).
+
 ## Relation-based distillation
 
 {% include spec.html id="kdrel" %}
@@ -211,6 +240,17 @@ teacher: two modes at -2.50 and +2.50, each std 0.70
 ```
 
 {% include recipe.html id="llm-smaller" %}
+
+## Step distillation for diffusion models
+
+{% include spec.html id="stepkd" %}
+
+A diffusion model’s cost is the number of denoising steps times the cost of the network. Quantization shrinks the second factor; **step distillation** shrinks the first, usually by more.
+
+- **Consistency models** (Song et al., 2023) train the network so that every point on one denoising trajectory maps to the same final image. One jump then replaces many small steps.
+- **Distribution matching (DMD2)** (Yin et al., 2024) does not follow trajectories. It trains the few-step student so that its *distribution* of images matches the teacher’s, using the difference of two score networks as the gradient, plus an adversarial loss.
+
+By 2026, few-step models are released officially next to the base model: Black Forest Labs ships FLUX.2 [klein] distilled to 4 steps, against 50 for its base version. Distil the steps first, then quantize ([Chapter 15](15_low_rank_and_sharing.md), SVDQuant). Fewer steps leave less opportunity for errors to average out, so check quality again at the low step count. Feature caching ([Chapter 17](17_dynamic_inference.md)) relies on neighbouring steps being similar and is of little use once only four remain.
 
 ## Quantization-aware distillation (QAD)
 
@@ -312,6 +352,13 @@ Distillation and fine-tuning compose in both orders. **Distil then fine-tune** w
 <p>Students sometimes beat their teachers (born-again networks, distilled reasoning models on narrow tasks). If the teacher’s distribution is the target, how can the student exceed it — and what does that say about what distillation is actually transferring: knowledge, or a better-conditioned optimisation problem?</p>
 </div>
 
+## Crossing over: distillation habits worth copying
+
+- **LLM → CNN: drop the labels.** QAD uses only the KL to the original network. For a quantized or pruned CNN the same loss works, and it lets you use unlabelled images from the deployment camera. That is usually better than more epochs on the public training set.
+- **LLM → CNN: generate the data.** LLMs train on teacher-written text. For vision, a text-to-image model can produce rare cases, such as snow or night, and the teacher labels them.
+- **CNN → LLM: weight the positions.** CWD and FGD avoid learning background. The LLM counterpart is to weight the KL toward tokens where the teacher is confident and the student is wrong, instead of averaging over every filler token.
+- **CNN → LLM: match features early.** FitNets-style hints return in layer-wise and block-wise LLM distillation after pruning (Minitron adds hidden-state losses).
+
 ## Key Takeaways
 
 - Soft targets carry similarity structure (dark knowledge); temperature exposes it and T² keeps gradients balanced.
@@ -319,6 +366,8 @@ Distillation and fine-tuning compose in both orders. **Distil then fine-tune** w
 - Self- and mutual distillation improve models without a separate teacher; data-free KD synthesises the data.
 - For LLMs: word-level KD for pre-training-scale distillation, sequence-level KD for cheap SFT-style transfer, on-policy KD to fix exposure bias; reverse KL for small students, forward KL for quantized ones.
 - QAD — KL to the frozen BF16 model — is the 2026 recovery step for NVFP4 and other aggressive quantization; it is robust to post-RL models and partial data.
+- In dense prediction, distil per-channel spatial maps or separate foreground from background; otherwise the student learns background.
+- For diffusion, distil the number of steps before you quantize the network.
 
 ## Check Yourself
 
@@ -356,6 +405,11 @@ Distillation and fine-tuning compose in both orders. **Distil then fine-tune** w
 | DeepSeek-R1 | DeepSeek-AI, 2025 | [arXiv:2501.12948](https://arxiv.org/abs/2501.12948) | Distilled reasoning models |
 | Quantization-Aware Distillation for NVFP4 Inference Accuracy Recovery | NVIDIA, 2026 | [arXiv:2601.20088](https://arxiv.org/abs/2601.20088) | QAD |
 | Developing Nemotron 3.5 Lightning NVFP4 with QAD | NVIDIA, 2026 | [developer.nvidia.com](https://developer.nvidia.com/blog/developing-nemotron-3-5-lightning-nvfp4-with-qad-using-nvidia-model-optimizer/) | QAD recovery figures |
+| Channel-wise Knowledge Distillation for Dense Prediction | Shu et al., ICCV 2021 | [arXiv:2011.13256](https://arxiv.org/abs/2011.13256) | CWD |
+| Focal and Global Knowledge Distillation for Detectors | Yang et al., CVPR 2022 | [arXiv:2111.11837](https://arxiv.org/abs/2111.11837) | FGD |
+| Consistency Models | Song et al., ICML 2023 | [arXiv:2303.01469](https://arxiv.org/abs/2303.01469) | One-step generation |
+| Improved Distribution Matching Distillation (DMD2) | Yin et al., NeurIPS 2024 | [arXiv:2405.14867](https://arxiv.org/abs/2405.14867) | Few-step students |
+| FLUX.2 [klein] | Black Forest Labs, 2026 | [blog](https://bfl.ai/blog/flux2-klein-towards-interactive-visual-intelligence) | Released 4-step distilled models |
 
 ---
 

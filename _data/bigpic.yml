@@ -1,0 +1,250 @@
+# The Big Picture (big_picture.md): five acts, 25 scenes.
+#   acts[i].from   the first scene of the act (tools/test_labs.js checks it against assets/js/mo-bigpic.js)
+#   scenes[k]      id (= the scene drawn by mo-bigpic.js), k (kicker), h (title), p (paragraphs, HTML),
+#                  new (terms introduced), go (chapter slugs)
+# Every number here is computed in mo-bigpic.js or measured by tools/crossover_bench.py, and checked in tools/test_labs.js.
+acts:
+  - { n: "I", from: cost, title: "Find the bottleneck", dek: "What a model costs, which cost is hurting you, and which kinds of fix exist. Four scenes before any technique." }
+  - { n: "II", from: grid, title: "Fewer bits", dek: "Quantization from one rounded number to 4-bit matrix products: grids, datatypes, ranges, rounding and outliers." }
+  - { n: "III", from: sparsity, title: "Less work", dek: "Skip it, prune it, reshape it, or decide at run time. Then win the accuracy back." }
+  - { n: "IV", from: worlds, title: "Two worlds, one toolbox", dek: "What CNNs and language models borrowed from each other, and what you can still carry across." }
+  - { n: "V", from: order, title: "Put it together", dek: "Order, compile, map to hardware, measure, and choose your own path through the atlas." }
+
+parts:
+  "I": "What costs what, number formats, the quantization formula, ranges, and any bit-width."
+  "II": "Quantize a trained model: classic CNN methods, LLM weight-only methods, outliers and 4-bit activations, mixed precision."
+  "III": "Train with the quantizer in the loop, distil, and fine-tune cheaply."
+  "IV": "Which zeros a chip can use, and how to choose what to remove."
+  "V": "Cheaper shapes: low rank, shared values, compact blocks, and work decided at run time."
+  "VI": "Turn the graph into kernels, and kernels into cycles."
+  "VII": "Stack techniques in the right order, pick tools, and prove it worked."
+  "VIII": "Carry methods between LLMs and CNNs, and ship a vision network step by step."
+  "Instruments": "Look things up: every technique, every datatype, the selector, the labs and the glossary."
+
+scenes:
+  - id: cost
+    k: "the bill"
+    h: "A model costs bytes, operations and time"
+    p:
+      - "Take a language model with 70 billion weights. Stored in 16 bits each, that is <b>140 GB</b>, more than one 80 GB GPU can hold. To write one word it reads every weight once and does about 140 billion multiply-adds."
+      - "A phone CNN is the same story at another scale: a few million weights, but each is reused thousands of times across the image. So the operations dominate, not the bytes."
+      - "Everything in this atlas lowers one of three numbers: how many <b>bytes</b> move, how many <b>operations</b> run, or how badly both fit the chip."
+    new: [weights, BF16, multiply-add]
+    go: [01_landscape]
+
+  - id: roof
+    k: "diagnose"
+    h: "Only one of them is the bottleneck"
+    p:
+      - "A chip can read memory at one speed and calculate at another. Whichever finishes last sets your time. Divide the two speeds and you get the <b>ridge point</b>: on an H100 it is 295 operations per byte."
+      - "Writing one token at a time does about 1 operation per byte, far to the left. It is <b>memory-bound</b>, so smaller weights make it faster. Reading a long prompt sits to the right. It is <b>compute-bound</b>, so only faster math helps."
+      - "This is why “we went to 4-bit and nothing got faster” is so common. Find your point on this chart first."
+    new: [roofline, memory-bound, compute-bound]
+    go: [01_landscape]
+
+  - id: levers
+    k: "the options"
+    h: "Five levers, and what each one moves"
+    p:
+      - "Every technique pulls one of five levers. <b>Represent</b> numbers in fewer bits. <b>Skip</b> work that does not matter. <b>Reshape</b> the computation. <b>Recover</b> lost accuracy. <b>Map</b> the result onto the hardware."
+      - "Levers that move different costs multiply. Levers that fight over the same tensor cancel out. Keep that in mind: it decides every combination later on."
+    new: [lever, accuracy budget]
+    go: [01_landscape, atlas]
+
+  - id: fork
+    k: "have → want"
+    h: "Your hardware picks the datatype"
+    p:
+      - "Before choosing a method, ask what the chip can multiply natively. A Blackwell GPU has 4-bit floating-point units. A Hopper GPU stops at 8 bits. A phone NPU wants INT8. An FPGA takes any width you like."
+      - "That answer, plus what data you have and what hurts, narrows 120 techniques down to about five. The selector on the home page does exactly this step."
+    new: [native datatype, NVFP4, NPU]
+    go: [finder, datatypes]
+
+  - id: grid
+    k: "the basic move"
+    h: "Quantizing is rounding to a grid"
+    p:
+      - "Pick a <b>scale</b>, divide by it, round to a whole number, and store that number. To use it again, multiply back. With 4 bits you get 16 positions on the ruler."
+      - "Two things go wrong. Values between two marks move to the nearest one: <b>rounding error</b>. Values beyond the last mark get cut off: <b>clipping error</b>. Every quantization method is a way of managing those two."
+    new: [scale, rounding error, clipping error]
+    go: [03_quantization_fundamentals]
+
+  - id: wxay
+    k: "read the label"
+    h: "W4A16 names two datatypes, not one"
+    p:
+      - "<b>W</b> is the weights, stored once and read all the time. <b>A</b> is the activations, the values flowing through. <b>W4A16</b> stores 4-bit weights and multiplies in 16 bits: less memory traffic, same math. <b>W4A4</b> also makes the math 4-bit."
+      - "Each method was designed for one such pair. GPTQ and AWQ were built for W4A16, SmoothQuant for W8A8, QuaRot for W4A4. Most stretch further, but now you know where their results were measured."
+    new: [W4A16, W8A8, weight-only]
+    go: [datatypes, 07_llm_weight_only]
+
+  - id: formats
+    k: "two rulers"
+    h: "Integer marks are even; float marks crowd near zero"
+    p:
+      - "INT4 spaces its marks evenly. FP4 has only eight magnitudes, 0 to 6, packed more tightly near zero, which is where most weights are."
+      - "On its own FP4 would be useless. It works because every small <b>block</b> of values carries its own scale: 16 values in NVFP4, 32 in MXFP4. One huge value then spoils only its own block."
+    new: [E2M1, block scale, NVFP4]
+    go: [02_number_formats]
+
+  - id: ucurve
+    k: "calibration"
+    h: "Somewhere between too wide and too tight"
+    p:
+      - "Stretch the grid to cover the largest value and the marks get far apart. Squeeze it and you clip. Plot the error against the clipping point and you always get a <b>U</b>."
+      - "For bell-shaped data the bottom is near 2.5 standard deviations at 4 bits and near 4 at 8 bits. Fewer bits, tighter clip. Finding this point on a little sample data is called <b>calibration</b>."
+    new: [calibration, clip, MSE search]
+    go: [04_calibration]
+
+  - id: rounding
+    k: "the key insight"
+    h: "The nearest mark is not the best mark"
+    p:
+      - "Each weight alone should go to its nearest mark. But a layer adds weights up, and errors in two weights can cancel if their inputs move together. The ellipses show where the layer’s output error is equal."
+      - "The nearest grid point sits on an outer ellipse. A point farther away sits closer to the centre, so it gives a better layer. <b>AdaRound</b> learns such choices by gradient descent. <b>GPTQ</b> computes them from the input statistics, one column at a time."
+    new: [Hessian, GPTQ, AdaRound]
+    go: [06_classic_ptq, 07_llm_weight_only]
+
+  - id: outliers
+    k: "the hard part"
+    h: "One loud channel ruins the grid"
+    p:
+      - "Language-model activations have a few channels tens of times larger than the rest. A shared grid must stretch to reach them, and everyone else rounds to zero."
+      - "Three answers. <b>Move</b> the problem into the weights (SmoothQuant). <b>Spread</b> it over all channels with a rotation (QuaRot). Or <b>contain</b> it in a small block (NVFP4). Choose one, not all three."
+    new: [SmoothQuant, Hadamard rotation, containment]
+    go: [08_outliers_and_w4a4]
+
+  - id: sparsity
+    k: "skipping"
+    h: "Half zeros, four different speeds"
+    p:
+      - "All four grids here are half zeros. Scattered zeros keep the most accuracy but a GPU multiplies them anyway. <b>2:4</b> puts two zeros in every group of four, a pattern NVIDIA’s tensor cores can skip. Removing whole columns makes a smaller matrix that any chip runs faster."
+      - "So choose the pattern from the hardware first, then choose which weights to remove."
+    new: [unstructured, "2:4 sparsity", structured]
+    go: [13_sparsity]
+
+  - id: prune
+    k: "removing parts"
+    h: "Pull one channel and three others come with it"
+    p:
+      - "In a ResNet the shortcut adds two tensors, so they need the same channels. Drop channel 3 in one layer and you must drop it in every layer tied to it, plus its BatchNorm and the next layer’s input."
+      - "<b>Dependency graphs</b> (DepGraph) find those groups for you. The same trick prunes heads and neurons in a transformer, where the residual stream is one very long shortcut."
+    new: [dependency group, DepGraph, Minitron]
+    go: [14_pruning]
+
+  - id: recover
+    k: "getting it back"
+    h: "Learn from the model you started with"
+    p:
+      - "You already own a good teacher: the original model. Its full output says more than the right answer. It says that a fox looks a bit like a dog and nothing like a truck."
+      - "Train the smaller or lower-precision copy to match those probabilities. That is <b>distillation</b>. When the copy is quantized during training it is called <b>QAD</b>, the usual repair after a 4-bit conversion."
+    new: [distillation, QAT, QAD]
+    go: [11_distillation, 10_qat]
+
+  - id: reshape
+    k: "cheaper shapes"
+    h: "Same job, different arithmetic"
+    p:
+      - "A 3×3 convolution with 256 channels in and out costs 589,824 multiplications per pixel. Split it into a depthwise and a pointwise step and it costs 67,840, or 8.7 times fewer. A rank-64 factorisation lands in between."
+      - "The cheap version is often harder to quantize. Depthwise layers have very uneven ranges, so plan the bits together with the shape."
+    new: [depthwise, low rank, reparameterization]
+    go: [16_compact_architectures, 15_low_rank_and_sharing]
+
+  - id: dynamic
+    k: "at run time"
+    h: "Easy inputs should cost less"
+    p:
+      - "Some work can only be skipped once you see the input. Let a confident network <b>exit early</b>. <b>Merge</b> image tokens that look alike. <b>Reuse</b> features between diffusion steps. Let a small model <b>guess</b> several words and the large one check them in a single pass."
+      - "Speculative decoding has a special property: the output does not change. It costs no accuracy, only a little memory."
+    new: [early exit, token merging, speculative decoding]
+    go: [17_dynamic_inference]
+
+  - id: worlds
+    k: "two families"
+    h: "CNNs and LLMs break in different places"
+    p:
+      - "In a CNN the trouble is in the <b>weights</b>: after BatchNorm folding, depthwise channels can differ in range by a hundred times. In an LLM the trouble is in the <b>activations</b>, where a few channels are huge."
+      - "Different cause, same symptom: one scale has to serve values of very different size. That is why ideas travel so well between the two."
+    new: [BatchNorm, LayerNorm, per-channel scale]
+    go: [23_cross_over]
+
+  - id: unfold
+    k: "the bridge"
+    h: "A convolution is a linear layer in disguise"
+    p:
+      - "Cut the image into patches the size of the kernel and flatten each patch into a column. Now the convolution is a plain matrix product: weights times patches."
+      - "Every method that needs only “weights and inputs of a linear layer” now runs on CNNs: GPTQ, AWQ, Wanda, SparseGPT. For depthwise layers each channel becomes its own tiny problem with nine inputs."
+    new: [unfold, GPTQ for CNNs, OBQ]
+    go: [23_cross_over, 06_classic_ptq]
+
+  - id: cnngptq
+    k: "measured here"
+    h: "GPTQ on CNNs: it works, and so does a free fix"
+    p:
+      - "We ran it. The bars show how often each 4-bit network still agrees with its original on 1,000 validation images. Plain rounding wrecks both networks."
+      - "Most of that damage is a shift of the mean, which <b>bias correction</b> removes for free. GPTQ goes further, and closes most of what is left."
+    new: [bias correction, agreement]
+    go: [23_cross_over, 24_cnn_playbook]
+
+  - id: lineage
+    k: "family tree"
+    h: "Most LLM methods have a CNN ancestor"
+    p:
+      - "Equalizing CNN weights (2019) became SmoothQuant and AWQ. Optimal Brain Surgeon (1993) became OBQ for CNNs, then GPTQ. AdaRound became AutoRound. Binary CNNs (2016) became BitNet. Channel pruning became Minitron."
+      - "The traffic runs both ways now. KL-only distillation, block scales and Hessian rounding come back to vision with better tooling than they left with."
+    new: [OBS, CLE, AutoRound]
+    go: [23_cross_over]
+
+  - id: order
+    k: "stacking"
+    h: "Order matters more than choice"
+    p:
+      - "Shrink the structure, recover it, prepare the graph, then quantize, then compile. Prune after quantizing and you rank noise. Calibrate before folding BatchNorm and you measure a tensor that will never exist."
+      - "The atlas gives each technique a <b>stage</b> from 0 to 9. Sort by stage and most conflicts disappear."
+    new: [stage, recipe, clash]
+    go: [20_stacking]
+
+  - id: fuse
+    k: "compile"
+    h: "Five operators become one kernel"
+    p:
+      - "A framework runs convolution, BatchNorm, ReLU and quantize as separate steps, each writing its result to memory. A compiler folds BatchNorm into the weights and fuses the rest."
+      - "The arithmetic is the same. The memory trips are gone. If your 4-bit model is slow, look for a missing fusion first."
+    new: [folding, fusion, fallback]
+    go: [18_graph_optimization]
+
+  - id: silicon
+    k: "map"
+    h: "One big engine, or one small engine per layer"
+    p:
+      - "An <b>NPU</b> runs layers one after another on one large array. A <b>dataflow</b> design gives each layer its own engine and streams data between them, so its speed is set by the slowest stage."
+      - "This changes what is worth optimizing. On an NPU, fit each layer into the on-chip buffer. On an FPGA, spend bits and parallelism so that every stage finishes together."
+    new: [NPU, dataflow, initiation interval]
+    go: [19_dataflow_vs_npu]
+
+  - id: measure
+    k: "the loop"
+    h: "Measure, then decide whether to go on"
+    p:
+      - "After every step compare with the original: the <b>KL divergence</b> of the outputs, your own task metric, and the real latency on the real device. Within budget? Stop. You are done."
+      - "Not within budget? Find the worst layer, give it more bits, and only then reach for training. Most projects end after two trips around this loop."
+    new: [KL divergence, sensitivity, budget]
+    go: [22_evaluation_debugging, 09_mixed_precision]
+
+  - id: compound
+    k: "payoff"
+    h: "Different levers multiply"
+    p:
+      - "Same 70-billion-weight model on one B200. Prune to 70 % and distil. Store in NVFP4. Add a drafter that lands three tokens per pass. Each step acts on a different cost, so the gains multiply: about 15 times in total."
+      - "These are upper bounds from memory bandwidth alone, not predictions. The shape is the point: no single technique gets you there."
+    new: [compounding, drafter]
+    go: [20_stacking]
+
+  - id: path
+    k: "your move"
+    h: "Pick your path through the atlas"
+    p:
+      - "You do not need to read 24 chapters in order. Start from what you have, follow one line, and branch off when a measurement tells you to."
+      - "Not sure? The selector asks eight short questions and gives you an ordered plan."
+    new: [selector, playbook]
+    go: [finder, 23_cross_over, 24_cnn_playbook]

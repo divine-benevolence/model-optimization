@@ -1,7 +1,7 @@
 ---
 title: "Pruning"
 description: "Deciding what to remove: magnitude and gradual magnitude pruning, Hessian-based OBD/OBS, movement pruning, the lottery ticket hypothesis, one-shot LLM pruning with SparseGPT (implemented) and Wanda, channel pruning, structured LLM width/depth pruning with distillation (Minitron, ShortGPT, SliceGPT), and MoE expert pruning (REAP)."
-techniques: [magprune, obs, movement, lth, sparsegpt, wanda, chanprune, llmstruct, expertprune]
+techniques: [magprune, obs, movement, lth, sparsegpt, wanda, chanprune, llmstruct, expertprune, depgraph, amc]
 related:
   - { id: langmod-moe, why: "Mixture-of-experts routing — the structure expert pruning removes from." }
   - { id: langmod-kd, why: "The distillation that recovers pruned models." }
@@ -231,6 +231,53 @@ Both activation-aware methods crush magnitude pruning on a layer with outlier in
 
 Removing whole output channels makes every tensor smaller and dense, so the speed-up is real on any hardware — but each removal costs more accuracy than removing scattered weights, so it is always followed by fine-tuning (and BN re-estimation, Chapter 6). Two classic criteria: the **L1 norm** of each filter (Li et al., 2016), and **network slimming** (Liu et al., 2017) — train with an L1 penalty on BatchNorm scale factors γ, then remove channels whose γ shrank toward zero; BN’s γ is a learned, per-channel gate that already exists. Pruning a channel also removes the matching input channel of every consumer, which in residual networks means pruning coupled channels together (dependency graphs, as in Torch-Pruning).
 
+### Which channels must go together: DepGraph
+
+{% include spec.html id="depgraph" %}
+
+Removing channel 3 from one convolution is easy. Removing it from a ResNet is not: a shortcut adds this tensor to another one, so the other layer must lose channel 3 as well, and so must every BatchNorm and every consumer. Writing these rules by hand for each architecture is where most structured-pruning projects fail. **DepGraph** (Fang et al., 2023) derives them. Every layer has an input side and an output side; connect sides that must stay equal, and each connected component is a group to prune as one unit.
+
+```python
+# A small dependency grouper: union-find over the (layer, side) dimensions of one residual stage
+layers = {"stem": "conv", "bn0": "bn", "a.conv1": "conv", "a.bn1": "bn", "a.conv2": "conv", "a.bn2": "bn", "head": "linear"}
+edges = [("stem", "bn0"), ("bn0", "a.conv1"), ("a.conv1", "a.bn1"), ("a.bn1", "a.conv2"), ("a.conv2", "a.bn2"), ("a.bn2", "head"), ("bn0", "head")]
+adds = [("bn0", "a.bn2")]                                                   # shortcut: these two outputs are summed
+parent = {}
+def find(x): parent.setdefault(x, x); return x if parent[x] == x else find(parent[x])
+def union(a, b): parent[find(a)] = find(b)
+for name, kind in layers.items():
+    if kind == "bn": union((name, "in"), (name, "out"))                       # BatchNorm keeps channels one-to-one
+for a, b in edges: union((a, "out"), (b, "in"))
+for a, b in adds: union((a, "out"), (b, "out"))
+groups = {}
+for name in layers:
+    for side in ("in", "out"): groups.setdefault(find((name, side)), []).append(f"{name}.{side}")
+for g in groups.values():
+    if len(g) > 1: print(len(g), "coupled:", ", ".join(g))
+```
+
+```text
+8 coupled: stem.out, bn0.in, bn0.out, a.conv1.in, a.conv2.out, a.bn2.in, a.bn2.out, head.in
+4 coupled: a.conv1.out, a.bn1.in, a.bn1.out, a.conv2.in
+```
+
+Score a group by summing the importance of all its members, not of one layer: a channel that looks small in `a.conv1` may be large everywhere else. The authors’ library, [Torch-Pruning](https://github.com/VainF/Torch-Pruning), traces the graph for you and covers ResNets, YOLO, ViTs and LLMs:
+
+```python
+# no-run: structured pruning of a CNN with Torch-Pruning
+import torch, torch_pruning as tp
+imp = tp.importance.GroupMagnitudeImportance(p=2)
+pruner = tp.pruner.BasePruner(model, torch.randn(1, 3, 224, 224), importance=imp, pruning_ratio=0.3,
+                              ignored_layers=[model.fc], round_to=16)          # multiples of 16 suit SIMD lanes and NPU arrays
+pruner.step()                                                                   # then fine-tune with distillation
+```
+
+### How much to remove from each layer: AMC and NetAdapt
+
+{% include spec.html id="amc" %}
+
+A uniform 30 % is never the best plan. Early layers are sensitive and expensive, late ones are redundant and cheap. **AMC** (He et al., 2018) lets a reinforcement-learning agent propose each layer’s ratio and rewards it for accuracy under a latency limit. **NetAdapt** (Yang et al., 2018) is a greedy loop that is easier to reproduce: try shrinking each layer until the *measured* latency falls by a fixed step, keep the option that loses the least accuracy, and repeat. Whichever you use, take latency from a lookup table measured on the device and never from FLOPs.
+
 ## Structured pruning of LLMs
 
 {% include spec.html id="llmstruct" %}
@@ -312,6 +359,19 @@ Whichever you choose, **recover with distillation** (Chapter 11), **prune before
 <p>Width pruning plus distillation reaches a given size more cheaply than training that size from scratch. Is that because the large model’s training found better features than the small model could, or because distillation is a better training signal than the data? Minitron’s results are consistent with both.</p>
 </div>
 
+## Crossing over: SparseGPT and Wanda on CNNs
+
+Like GPTQ, these two methods need only a weight matrix and its inputs, so the unfolding of [Chapter 7](07_llm_weight_only.md#gptq-on-convolutions) brings them to convolutions. We pruned two CNNs in one shot, without any retraining:
+
+{% include xres.html rows="s50-magnitude,s50-wanda,s50-sparsegpt,s70-magnitude,s70-wanda,s70-sparsegpt" cap="One-shot unstructured pruning of CNNs" %}
+
+XX14
+
+- **The runtime question stays the same.** Unstructured zeros do not speed up a CNN on a GPU or NPU. Use the 2:4 variant for TensorRT, or CPU runtimes with sparse kernels such as XNNPACK.
+- **CNNs can afford retraining.** One-shot methods exist because nobody can retrain a 175 B model. For a CNN with a day of GPU time, gradual magnitude pruning with distillation still wins. Use one-shot pruning when you have no training pipeline, or as the starting point of a short fine-tune.
+
+**The direction back** is structured pruning. Channel pruning with importance scores, dependency groups and distillation was routine for CNNs by 2019. LLM-Pruner and Minitron apply the same three steps to heads, neurons and embedding width. The residual stream is one long shortcut, which is why pruning the embedding width touches every layer.
+
 ## Key Takeaways
 
 - A pruning method = a score + a schedule + a recovery.
@@ -320,6 +380,9 @@ Whichever you choose, **recover with distillation** (Chapter 11), **prune before
 - For LLMs, activation-aware scores matter: Wanda (|W|·‖X‖ per row) is nearly as good as SparseGPT at a fraction of the cost.
 - Structured pruning (channels, heads, layers, experts) gives speed everywhere but needs distillation; Minitron finds width beats depth after retraining.
 - MoE experts are pruned by router-weighted contribution (REAP), not by frequency alone.
+- Structural pruning acts on dependency groups. DepGraph finds them automatically for CNNs, ViTs and LLMs.
+- Choose per-layer ratios from measured latency (AMC, NetAdapt), not from FLOPs.
+- SparseGPT and Wanda run on CNNs through unfolding, but a CNN that can be fine-tuned should be.
 
 ## Check Yourself
 
@@ -333,6 +396,8 @@ Whichever you choose, **recover with distillation** (Chapter 11), **prune before
 <p>Layers execute sequentially, so removing layers removes whole steps of latency; width pruning keeps the same number of sequential steps, each slightly cheaper, and narrower matmuls use the hardware less efficiently.</p></details>
 <details class="check"><summary>Why might pruning experts be friendlier than merging them for a block-quantized deployment?</summary>
 <p>Pruning leaves the surviving experts’ weights unchanged, so their existing (block-scaled) quantization still applies. Merging creates new weights (averages of several experts) that must be re-quantized, and averaging distinct experts can blur specialised behaviour.</p></details>
+<details class="check"><summary>In a residual stage, why can the middle convolution be pruned independently but the last one not?</summary>
+<p>The output of the middle convolution feeds only its own BatchNorm and the next convolution, so its group is local. The last convolution’s output is added to the shortcut, which ties its channels to the stem, to every other block in the stage and to all their consumers.</p></details>
 
 ## References
 
@@ -357,6 +422,9 @@ Whichever you choose, **recover with distillation** (Chapter 11), **prune before
 | LLM Pruning and Distillation in Practice: The Minitron Approach | Sreenivas et al., 2024 | [arXiv:2408.11796](https://arxiv.org/abs/2408.11796) | Width vs depth on Llama 3.1 / Mistral NeMo |
 | REAP the Experts | Cerebras Research, ICLR 2026 | [arXiv:2510.13999](https://arxiv.org/abs/2510.13999) | Router-weighted expert pruning |
 | PRIME: Frequency-Aware Unified Pruning and Merging for MoE | 2026 | [arXiv:2610.13982](https://arxiv.org/abs/2610.13982) | Pruning vs merging |
+| DepGraph: Towards Any Structural Pruning | Fang et al., CVPR 2023 | [arXiv:2301.12900](https://arxiv.org/abs/2301.12900) | Dependency groups; Torch-Pruning |
+| AMC: AutoML for Model Compression | He et al., ECCV 2018 | [arXiv:1802.03494](https://arxiv.org/abs/1802.03494) | Learned per-layer ratios |
+| NetAdapt | Yang et al., ECCV 2018 | [arXiv:1804.03230](https://arxiv.org/abs/1804.03230) | Greedy latency-driven pruning |
 
 ---
 

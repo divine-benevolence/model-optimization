@@ -1,7 +1,7 @@
 ---
 title: "Reparameterization, Compact Blocks & NAS"
 description: "Designing models that are cheap from the start: structural reparameterization (RepVGG, Diverse Branch Block, OREPA, MobileOne) and its quantization caveat, depthwise-separable and grouped convolutions, inverted residuals and squeeze-excite, compound scaling, hardware-aware neural architecture search (DARTS, ProxylessNAS, Once-for-All), and attention designs that shrink the KV cache."
-techniques: [repvgg, dbb, orepa, dwsep, invres, nas, effattn]
+techniques: [repvgg, dbb, orepa, dwsep, invres, nas, effattn, qarep, ghost, slim]
 related:
   - { id: vision, why: "MobileNet, EfficientNet and vision transformers in depth." }
   - { id: langmod-attn, why: "GQA, MQA, MLA and sparse attention for LLMs." }
@@ -66,6 +66,33 @@ The deployed RepVGG is a VGG-style stack of 3×3 convs and ReLUs — the shape t
 <p>Fusing three branches with different BN statistics produces kernels and activations with much wider, outlier-prone ranges than any branch had. RepVGG-style models were reported to lose a large amount of accuracy under standard INT8 PTQ. QARepVGG (Chu et al., 2022) fixes the training-time structure (removing the BN on the identity branch, adding a post-sum BN, among others) so the fused model quantizes well; otherwise, use CLE (Chapter 6) and QAT on the fused graph.</p>
 </div>
 
+### Reparameterize so that it still quantizes: QARepVGG
+
+{% include spec.html id="qarep" %}
+
+Chu et al. traced the INT8 collapse to variance. Each RepVGG branch ends in its own BatchNorm, so each is scaled up separately. When the branches are folded, the sum has channels whose weights are far larger than others. The remedy is a change of the *training* block: no BatchNorm in the identity and 1×1 branches, one BatchNorm **after** the sum. The fold still works, because the final BatchNorm folds like any other.
+
+```python
+import numpy as np
+rng = np.random.default_rng(0); C = 64
+k3, k1 = rng.standard_normal((C, C, 3, 3)) * .02, rng.standard_normal((C, C)) * .05
+var_id = 10 ** rng.uniform(-5, 1, C)                                  # running variance at the identity BN: a few channels are almost dead
+I = np.zeros((C, C, 3, 3)); I[range(C), range(C), 1, 1] = 1; P = np.zeros_like(I); P[:, :, 1, 1] = k1
+rep = k3 + P + I / np.sqrt(var_id + 1e-5)[:, None, None, None]       # RepVGG: BN inside the identity branch scales it by 1/std
+qa = k3 + P + I; qa = qa / np.sqrt(qa.reshape(C, -1).var(1) * C * 9)[:, None, None, None]     # QARepVGG: a single BN after the sum
+for n, W in (("RepVGG  ", rep), ("QARepVGG", qa)):
+    r = np.abs(W).reshape(C, -1).max(1); s = r.max() / 127; e = np.round(W / s) * s - W
+    per = (e ** 2).reshape(C, -1).sum(1) / (W ** 2).reshape(C, -1).sum(1)
+    print(f"{n} channel range max/min {r.max() / r.min():6.1f}x | per-tensor INT8: worst channel error {per.max():.4f}, median {np.median(per):.4f}")
+```
+
+```text
+RepVGG   channel range max/min  639.8x | per-tensor INT8: worst channel error 1.0000, median 0.0046
+QARepVGG channel range max/min    1.1x | per-tensor INT8: worst channel error 0.0025, median 0.0023
+```
+
+YOLOv6 adopted the same line of thought, and quantization-friendly blocks are now a design requirement for edge detectors. If you already have a trained RepVGG, per-channel weights and partial quantization (find the bad layers, keep them at FP16) are the emergency repair.
+
 ## Diverse Branch Block
 
 {% include spec.html id="dbb" %}
@@ -115,6 +142,17 @@ C=512: standard 3x3   7398.8 M MACs | depthwise-separable   836.5 M MACs (0.113 
 ```
 
 The last column is the catch. The depthwise conv does very little arithmetic per byte moved — it is memory-bound on GPUs and under-utilises systolic arrays built for large dot products. Depthwise-separable networks are FLOP-efficient, not always latency-efficient: on a GPU, a regular conv with more FLOPs can be faster. That is why later mobile designs (MobileNetV4, FBNet, RepVGG-style blocks) mix them with regular convs according to *measured* latency.
+
+### Cheap features: GhostNet and partial convolution
+
+{% include spec.html id="ghost" %}
+
+Look at the feature maps of a trained CNN and many are near-copies of others. Two designs exploit that:
+
+- **Ghost module** (Han et al., 2020): compute half of the channels with an ordinary convolution and derive the other half from them with a cheap depthwise 3×3.
+- **Partial convolution, PConv** (Chen et al., 2023, FasterNet): apply a regular 3×3 convolution to only a quarter of the channels and pass the rest through untouched, then mix with pointwise layers.
+
+They answer different hardware. Ghost lowers FLOPs and suits mobile CPUs. PConv was motivated by the observation that depthwise convolutions have few FLOPs but run at low FLOP/s, because they move so much memory per operation. On GPUs and many NPUs, a regular convolution over few channels is the faster choice, and it has no depthwise ranges to upset an INT8 quantizer.
 
 ## Inverted residuals, squeeze-excite and compound scaling
 
@@ -167,6 +205,14 @@ choices per layer: 9; per unit (depth 2-4): 7,371; whole network: 2.18e+19 sub-n
 
 For LLMs, NAS appears in narrower forms: searching width/depth configurations for pruned models (Minitron’s candidate architectures, ModelOpt’s NAS), choosing hybrid layer patterns (which layers are attention vs SSM), and latency-aware selection of attention variants — the next section.
 
+## One network, many widths: slimmable and once-for-all
+
+{% include spec.html id="slim" %}
+
+A phone app must run on last year’s flagship and on a five-year-old budget model. Instead of training one network per device, train one that works at every width. **Universally slimmable networks** (Yu & Huang, 2019) sample widths at each training step, always including the smallest and largest (the *sandwich rule*), and distil the full network into the smaller ones. **Once-for-all** (Cai et al., 2020) extends the choice to depth, kernel size and resolution, then searches for the best sub-network per device without retraining. Each width has its own activation statistics, so BatchNorm must be re-estimated for the one you choose ([Chapter 6](06_classic_ptq.md)).
+
+The idea returned in LLMs: **MatFormer**, used in Gemma 3n, nests a smaller feed-forward layer inside a larger one, so one checkpoint contains several models.
+
 ## Efficient attention
 
 {% include spec.html id="effattn" %}
@@ -204,6 +250,12 @@ These compose with everything else: GQA/MLA shrink the cache by architecture, KV
 <p>Reparameterization trains a richer model than it deploys, and the extra structure provably adds nothing at inference — yet it improves accuracy. Is that purely an optimisation effect (a better-conditioned loss landscape), or does the over-parameterised training path find solutions a plain network cannot reach at all?</p>
 </div>
 
+## Crossing over: architectures that borrowed from each other
+
+- **CNN → transformer.** The inverted bottleneck (expand, transform, project) is the shape of both a MobileNet block and a transformer feed-forward layer. Squeeze-and-excite gating reappears in gated feed-forward units. Mobile ViTs put convolutions back in the early stages, where attention over many tokens is wasteful.
+- **Transformer → CNN.** ConvNeXt took large kernels, LayerNorm and GELU from Swin. The price is quantization behaviour: without BatchNorm and ReLU, a ConvNeXt needs the ViT treatment, not the MobileNet one.
+- **Shared.** Grouped-query attention and grouped convolution make the same trade: share one part across several others. Nested widths appear as slimmable CNNs and MatFormer LLMs.
+
 ## Key Takeaways
 
 - Structural reparameterization trains multi-branch blocks and deploys one fused 3×3 conv — exact because every branch is linear (RepVGG, DBB, OREPA, MobileOne).
@@ -212,6 +264,9 @@ These compose with everything else: GQA/MLA shrink the cache by architecture, KV
 - Inverted residuals with linear bottlenecks, squeeze-excite and compound scaling define the mobile design space; MobileNetV4 unifies it.
 - NAS went from thousands of GPU-days to train-once supernets specialised per device with latency look-up tables.
 - For LLMs, the biggest architectural lever is KV-cache size: GQA (4–8×), MLA (tens of ×), local attention.
+- Reparameterized blocks need a quantization-aware design (one BatchNorm after the sum), or INT8 collapses.
+- PConv beats depthwise convolution on hardware where memory access, not FLOPs, is the limit.
+- Slimmable and once-for-all networks serve a range of devices from one set of weights; re-estimate BatchNorm for each width.
 
 ## Check Yourself
 
@@ -249,6 +304,11 @@ These compose with everything else: GQA/MLA shrink the cache by architecture, KV
 | Fast Transformer Decoding (MQA) | Shazeer, 2019 | [arXiv:1911.02150](https://arxiv.org/abs/1911.02150) | Multi-query attention |
 | GQA | Ainslie et al., EMNLP 2023 | [arXiv:2305.13245](https://arxiv.org/abs/2305.13245) | Grouped-query attention, uptraining |
 | DeepSeek-V2 (MLA) | DeepSeek-AI, 2024 | [arXiv:2405.04434](https://arxiv.org/abs/2405.04434) | Multi-head latent attention |
+| Make RepVGG Greater Again (QARepVGG) | Chu et al., AAAI 2024 | [arXiv:2212.01593](https://arxiv.org/abs/2212.01593) | Quantization-friendly reparameterization |
+| GhostNet | Han et al., CVPR 2020 | [arXiv:1911.11907](https://arxiv.org/abs/1911.11907) | Ghost module |
+| Run, Don’t Walk: Chasing Higher FLOPS (FasterNet) | Chen et al., CVPR 2023 | [arXiv:2303.03667](https://arxiv.org/abs/2303.03667) | Partial convolution |
+| Universally Slimmable Networks | Yu & Huang, ICCV 2019 | [arXiv:1903.05134](https://arxiv.org/abs/1903.05134) | Sandwich rule, in-place distillation |
+| Once-for-All | Cai et al., ICLR 2020 | [arXiv:1908.09791](https://arxiv.org/abs/1908.09791) | One supernet, many devices |
 
 ---
 

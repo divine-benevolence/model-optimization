@@ -19,7 +19,7 @@ jobs:
 
       - name: No inline styles in content
         run: |
-          if grep -n 'style="' [0-9]*.md README.md atlas.md finder.md labs.md glossary.md; then
+          if grep -n 'style="' [0-9]*.md README.md atlas.md finder.md labs.md glossary.md datatypes.md big_picture.md; then
             echo "Use a CSS class instead of inline styles."; exit 1
           fi
 
@@ -37,7 +37,7 @@ jobs:
       - name: Generated JSON is valid
         run: |
           node -e "JSON.parse(require('fs').readFileSync('_site/assets/data/search.json','utf8'))"
-          node -e "const j=JSON.parse(require('fs').readFileSync('_site/assets/data/techniques.json','utf8')); if (j.techniques.length !== 99) throw new Error('expected 99 techniques')"
+          node -e "const j=JSON.parse(require('fs').readFileSync('_site/assets/data/techniques.json','utf8')); if (j.techniques.length !== 120) throw new Error('expected 120 techniques')"
 
       - name: Lab and instrument tests
         run: node tools/test_labs.js _site/assets/data/techniques.json

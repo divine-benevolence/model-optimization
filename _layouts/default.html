@@ -121,7 +121,7 @@
     </div>
     <div class="pf-row pf-progress">
       <span class="pf-k">Progress</span>
-      <div class="pf-pg"><span class="pf-word" id="pfWord" aria-hidden="true"></span><span class="pf-count" id="pfCount">0 of 22 chapters read</span></div>
+      <div class="pf-pg"><span class="pf-word" id="pfWord" aria-hidden="true"></span><span class="pf-count" id="pfCount">{% assign chn = 0 %}{% for i in site.navigation %}{% assign q = i.n | plus: 0 %}{% if q > 0 %}{% assign chn = chn | plus: 1 %}{% endif %}{% endfor %}0 of {{ chn }} chapters read</span></div>
       <button class="btn-reset" id="pfReset" type="button">Reset</button>
     </div>
     <p class="pf-note">Saved in this browser only. Reset clears read state for this browser.</p>
@@ -146,7 +146,7 @@
     </ol>
     <div class="rf-foot">
       <div class="rf-word" id="rfWord" title="One cell per chapter: filled when read" aria-hidden="true"></div>
-      <div class="rf-stat"><span id="rfCount">0/22 read</span><button class="btn-reset" id="rfReset" type="button">Reset progress</button></div>
+      <div class="rf-stat"><span id="rfCount">0/{{ chn }} read</span><button class="btn-reset" id="rfReset" type="button">Reset progress</button></div>
       <a class="rf-gh" href="https://github.com/divine-benevolence/model-optimization" rel="noopener">Source on GitHub ↗</a>
     </div>
   </nav>
@@ -172,7 +172,7 @@
       {%- if is_chapter %}
       <div class="ch-meta">
         <span><b>~{{ minutes }}</b> min read</span>
-        {%- if page.techniques %}<span><b>{{ page.techniques | size }}</b> techniques</span>{% endif %}
+        {%- if page.techniques.size > 0 %}<span><b>{{ page.techniques | size }}</b> techniques</span>{% endif %}
         {%- if n_algos > 0 %}<span><b>{{ n_algos }}</b> algorithm plates</span>{% endif %}
         {%- if n_labs > 0 %}<span><b>{{ n_labs }}</b> live lab{% if n_labs > 1 %}s{% endif %}</span>{% endif %}
         <span>updated {{ site.updated }}</span>
@@ -225,5 +225,9 @@
   <script src="{{ '/assets/js/mo-labs.js' | relative_url }}" defer></script>
   <script src="{{ '/assets/js/mo-figs.js' | relative_url }}" defer></script>
   <script src="{{ '/assets/js/mo-atlas.js' | relative_url }}" defer></script>
+  <script src="{{ '/assets/js/mo-finder.js' | relative_url }}" defer></script>
+  {%- for s in page.scripts %}
+  <script src="{{ s | prepend: "/assets/js/" | relative_url }}" defer></script>
+  {%- endfor %}
 </body>
 </html>

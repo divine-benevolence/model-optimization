@@ -224,6 +224,6 @@ The sweep points straight at layer 4: its output SQNR collapses by more than 13 
 
 ---
 
-**Next:** back to [The Table of 99 Techniques](atlas.md) to find your next technique — or to the [Technique Finder](finder.md) to let it choose.
+**Next:** [Chapter 23 — Crossing Over](23_cross_over.md): which LLM methods work on CNNs, which CNN methods live on in LLMs, and what we measured.
 
 [← Back to Contents](./README.md)

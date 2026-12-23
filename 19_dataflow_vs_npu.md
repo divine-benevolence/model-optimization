@@ -215,7 +215,7 @@ identical outputs: True
 
 ## Dataflow at datacenter scale
 
-The same ideas, at much larger scale, define several non-GPU AI systems (details as published by the vendors, November 2026):
+The same ideas, at much larger scale, define several non-GPU AI systems (details as published by the vendors, December 2026):
 
 - **Cerebras WSE-3** — one wafer-scale chip with about 900 000 cores and 44 GB of on-chip SRAM; models that fit run with weights resident and layers mapped spatially across the wafer; larger models use a weight-streaming mode from external memory.
 - **Groq LPU** — about 230 MB of SRAM per chip, no HBM, deterministic compiler-scheduled execution; large models are partitioned across hundreds of chips, each holding a slice of the layers, in a pipeline.
@@ -305,6 +305,6 @@ On SRAM-only machines, **quantization is capacity**: halving bits halves the num
 
 ---
 
-**Next:** [Chapter 20 — Stacking Techniques](20_stacking.md) — putting it all together: which techniques compose, in what order, and fourteen recipes that ship.
+**Next:** [Chapter 20 — Stacking Techniques](20_stacking.md) — putting it all together: which techniques compose, in what order, and the recipes that ship.
 
 [← Back to Contents](./README.md)

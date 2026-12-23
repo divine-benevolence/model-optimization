@@ -204,6 +204,9 @@ SQNR
 Stage (pipeline)
 : Where a technique sits in the ten-stage application order of this atlas. [Ch 20](20_stacking.md)
 
+Slimmable network
+: One set of weights that runs at several widths; each width needs its own BatchNorm statistics. [Ch 16](16_compact_architectures.md)
+
 Static quantization
 : Activation scales fixed at calibration time. [Ch 3](03_quantization_fundamentals.md)
 
@@ -219,8 +222,14 @@ Systolic array
 Tiling
 : Splitting an operator into pieces that fit a memory level; sets data reuse. [Ch 18](18_graph_optimization.md)
 
+Unfold
+: Cutting a feature map into kernel-sized patches, one per column, so that a convolution becomes a matrix product. The step that brings GPTQ to CNNs. [Ch 7](07_llm_weight_only.md)
+
 W4A16 / W8A8 / W4A4
 : Weight bits / activation bits of a quantization scheme. [Ch 3](03_quantization_fundamentals.md)
+
+Winograd convolution
+: Computing 3×3 convolutions on small transformed tiles with 2.25× to 4× fewer multiplications. [Ch 18](18_graph_optimization.md)
 
 Zero-point
 : The integer that represents real zero in an asymmetric quantizer. [Ch 3](03_quantization_fundamentals.md)

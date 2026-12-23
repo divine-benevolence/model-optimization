@@ -1,7 +1,8 @@
 /* ==========================================================================
    Model Optimization — instruments
-   The Table (filters, detail drawer, add-to-stack) · Technique Finder ·
-   Stack Builder (ordering, clashes, redundancies, missing recovery).
+   The Table (filters, detail drawer, add-to-stack) · Stack Builder (ordering,
+   clashes, redundancies, missing recovery) · compatibility matrix · Datatype Map.
+   The selector (home page and Finder) is mo-finder.js, on top of window.MOAtlas.
    Data: /assets/data/techniques.json (built from _data/*.yml).
    ========================================================================== */
 (function (root) {
@@ -47,7 +48,28 @@
     ['lrquant', 'smooth', 'good', 'SVDQuant migrates activation outliers into weights, then into the low-rank branch.'],
     ['awq', 'gptq', 'info', 'AWQ scaling followed by GPTQ rounding composes, but gains over either alone are small at 4 bits.'],
     ['mse', 'fp4wa', 'good', 'Block-scale MSE search is the cheapest NVFP4 accuracy win.'],
-    ['qad', 'fp4wa', 'good', 'The 2026 NVFP4 recipe: PTQ, then QAD if the gap is more than ~1 %.']
+    ['qad', 'fp4wa', 'good', 'The 2026 NVFP4 recipe: PTQ, then QAD if the gap is more than ~1 %.'],
+    ['gptaq', 'gptq', 'redundant', 'GPTAQ is GPTQ with a better target (the FP output on quantized inputs) — run one of them.'],
+    ['obq', 'gptq', 'redundant', 'OBQ and GPTQ solve the same problem; GPTQ’s fixed order is much faster, OBQ’s greedy order slightly better on small layers.'],
+    ['gptq', 'adaround', 'redundant', 'Both choose the final rounding. Run one per layer; the second would undo the first.'],
+    ['gptq', 'bnfold', 'order', 'On CNNs, fold BatchNorm first: GPTQ must see the weights that will be deployed.'],
+    ['gptq', 'bc', 'good', 'On CNNs, a bias correction after GPTQ removes what is left of the mean shift.'],
+    ['gptq', 'cle', 'info', 'With per-channel weight scales CLE adds little before GPTQ; use it when the target only has per-tensor scales.'],
+    ['sparsegpt', 'bnre', 'good', 'On CNNs, re-estimate BatchNorm after pruning, before folding it: free accuracy.'],
+    ['depgraph', 'chanprune', 'info', 'DepGraph finds which channels must go together; the channel criterion (ℓ1, BN γ, Taylor) scores them.'],
+    ['depgraph', 'gptq', 'order', 'Prune, recover, then quantize.'],
+    ['qarep', 'repvgg', 'redundant', 'QARepVGG is RepVGG with quantization-safe normalisation — train that version from the start.'],
+    ['repvgg', 'winograd', 'good', 'A plain stack of 3×3 stride-1 convolutions is exactly what Winograd accelerates.'],
+    ['dwsep', 'winograd', 'info', 'Depthwise-separable networks spend their time in 1×1 convolutions, which Winograd cannot help.'],
+    ['lsq', 'dampen', 'good', 'Learned steps make oscillation worse near the end of training; dampening or freezing fixes it.'],
+    ['dampen', 'bnre', 'good', 'Both address stale BatchNorm statistics caused by flipping weights.'],
+    ['stepkd', 'featcache', 'redundant', 'With 1–4 steps there is no neighbouring step left to reuse. Cache for long samplers, distil for short ones.'],
+    ['stepkd', 'lrquant', 'good', 'Fewer steps and cheaper steps multiply. Distil first, then quantize the distilled model.'],
+    ['patchinf', 'memplan', 'good', 'Patches lower the peak of the first stage; the arena planner then packs the rest.'],
+    ['densekd', 'qat', 'good', 'Distil the detector while its student is fake-quantized.'],
+    ['a2q', 'dataflow', 'good', 'Narrow accumulators save LUTs in every processing element.'],
+    ['rigl', 'magprune', 'redundant', 'RigL already searches the mask during training.'],
+    ['vitptq', 'smooth', 'info', 'Both fix post-LayerNorm channel ranges; RepQ-ViT also handles the post-softmax tail.']
   ];
 
   function byId(cat) { var m = {}; cat.techniques.forEach(function (t) { m[t.id] = t; }); return m; }
@@ -112,7 +134,7 @@
     asic: ['Match the formats the silicon actually has; simulate them bit-exactly (QDQ) before tape-out or deployment.']
   };
 
-  var Pure = { analyseStack: analyseStack, rank: rank, matchRecipes: matchRecipes, RULES: RULES, STAGES: STAGES };
+  var Pure = { analyseStack: analyseStack, rank: rank, matchRecipes: matchRecipes, RULES: RULES, STAGES: STAGES, byId: byId, TARGET_NOTES: TARGET_NOTES, DATA_LV: DATA_LV };
   if (typeof module !== 'undefined' && module.exports) { module.exports = Pure; return; }
 
   // ---------------------------------------------------------------- DOM
@@ -132,9 +154,11 @@
       '<p class="spec-what">' + h(t.what) + '</p><dl class="spec-grid">' +
       '<div><dt>needs</dt><dd>' + NEEDS[t.needs] + '</dd></div><div><dt>cost</dt><dd>' + lvl(t.cost) + COST[t.cost] + '</dd></div>' +
       '<div><dt>buys</dt><dd>' + h(t.gain) + '</dd></div><div><dt>risk</dt><dd>' + lvl(t.risk, true) + RISK[t.risk] + ' accuracy risk</dd></div>' +
+      '<div class="full spec-dt"><dt>datatype</dt><dd><b class="dtp">' + h(t.designed_for) + '</b>' + (t.also_used_with ? '<span class="dta">Also: ' + h(t.also_used_with) + '.</span>' : '') + '</dd></div>' +
       '<div class="full"><dt>pays off on</dt><dd>' + h(t.pays_off_on) + '</dd></div>' +
       '<div class="full"><dt>stacks with</dt><dd>' + chips(t.stacks_with) + '</dd></div>' +
       (t.clashes_with.length ? '<div class="full"><dt>clashes with</dt><dd>' + chips(t.clashes_with) + '</dd></div>' : '') +
+      (t.cross_over ? '<div class="full spec-x"><dt>crosses over</dt><dd>' + h(t.cross_over).replace(/^([^:.]{3,40}[:.])/, '<strong>$1</strong>') + '</dd></div>' : '') +
       '<div class="full"><dt>tools</dt><dd>' + h(t.tools.join(' · ')) + '</dd></div></dl>' +
       '<div class="pt-actions"><a class="btn primary" href="' + link(t) + '">Read the section →</a><button class="btn" type="button" data-add="' + t.id + '"></button><a class="btn" href="' + h(t.source_url) + '" rel="noopener">Source: ' + h(t.source) + ' ↗</a></div></div>';
   }
@@ -176,79 +200,21 @@
               if (p[0] === 'needs') ok = ok && DATA_LV[t.needs] <= DATA_LV[p[1]];
               if (p[0] === 'model') ok = ok && (t.models.indexOf(p[1]) !== -1 || t.models.indexOf('any') !== -1);
               if (p[0] === 'target') ok = ok && (t.targets.indexOf(p[1]) !== -1 || t.targets.indexOf('any') !== -1);
+              if (p[0] === 'dt') ok = ok && t.datatypes.indexOf(p[1]) !== -1;
+              if (p[0] === 'cross') ok = ok && !!t.cross_over;
               if (p[0] === 'mat') ok = ok && t.maturity >= +p[1];
               if (p[0] === 'risk') ok = ok && t.risk <= +p[1];
             });
-            if (f.q) { var hay = (t.name + ' ' + t.what + ' ' + t.id + ' ' + t.tools.join(' ') + ' ' + t.source).toLowerCase(); ok = ok && f.q.split(/\s+/).every(function (w) { return hay.indexOf(w) !== -1; }); }
+            if (f.q) { var hay = (t.name + ' ' + t.what + ' ' + t.id + ' ' + t.tools.join(' ') + ' ' + t.source + ' ' + t.designed_for).toLowerCase(); ok = ok && f.q.split(/\s+/).every(function (w) { return hay.indexOf(w) !== -1; }); }
             e.classList.toggle('dim', !ok); if (ok) n++;
           });
-          var c = doc.getElementById('ptCount'); if (c) c.textContent = n + ' of 99 shown';
+          var c = doc.getElementById('ptCount'); if (c) c.textContent = n + ' of ' + C.techniques.length + ' shown';
         }
         tools.addEventListener('click', function (e) { var b = e.target.closest('.pill'); if (!b) return; var k = b.getAttribute('data-f'), on = b.getAttribute('aria-pressed') !== 'true'; b.setAttribute('aria-pressed', String(on)); f.pills[k] = on; apply(); });
         var inp = tools.querySelector('input[type="search"]'); if (inp) inp.addEventListener('input', function () { f.q = inp.value.trim().toLowerCase(); apply(); });
         apply();
       }
     });
-  }
-
-  // ------------------------------------------------------------ the Finder
-  function initFinder() {
-    var box = doc.getElementById('finder'); if (!box) return;
-    var Q = [
-      ['model', 'What are you optimizing?', [['llm', 'Dense LLM'], ['moe', 'MoE LLM'], ['vlm', 'Vision-language model'], ['cnn', 'CNN'], ['vit', 'Vision transformer'], ['diff', 'Diffusion model'], ['speech', 'Speech / audio']]],
-      ['target', 'Where will it run?', [['blackwell', 'Blackwell GPU', 'B200 · B300 · RTX 50'], ['hopper', 'Hopper-class GPU', 'H100 · H200 · MI300'], ['gpu', 'Consumer / older GPU', 'RTX 30/40 · A100'], ['cpu', 'CPU or Apple silicon'], ['mobile', 'Phone / automotive NPU'], ['mcu', 'Microcontroller'], ['fpga', 'FPGA / dataflow fabric'], ['asic', 'Custom ASIC']]],
-      ['goals', 'What hurts? (pick any)', [['mem', 'Memory footprint'], ['lat', 'Latency (batch 1)'], ['thr', 'Throughput / cost'], ['energy', 'Energy / power'], ['size', 'Download / storage size'], ['train', 'Fine-tuning cost']], true],
-      ['data', 'What can you afford?', [['none', 'No data'], ['calib', 'A calibration set', '128–1024 samples'], ['finetune', 'Fine-tuning', 'GPU-days'], ['train', 'A training run', 'distillation / QAT at scale']]],
-      ['tol', 'Accuracy tolerance', [['strict', 'Strict', '< 0.5 % drop'], ['normal', 'Normal', '≈ 1–2 %'], ['loose', 'Loose', 'size first']]]
-    ];
-    var st = store('mo-finder', { model: 'llm', target: 'blackwell', goals: ['thr'], data: 'calib', tol: 'normal' });
-    var form = doc.createElement('div'); form.className = 'qform';
-    Q.forEach(function (q, qi) {
-      var d = doc.createElement('div'); d.className = 'q';
-      d.innerHTML = '<div class="q-h"><span>Q' + (qi + 1) + '</span>' + h(q[1]) + '</div><div class="opts" role="group" aria-label="' + h(q[1]) + '"></div>';
-      var opts = d.querySelector('.opts');
-      q[2].forEach(function (o) {
-        var b = doc.createElement('button'); b.type = 'button'; b.className = 'opt'; b.setAttribute('data-k', q[0]); b.setAttribute('data-v', o[0]);
-        b.innerHTML = h(o[1]) + (o[2] ? '<small>' + h(o[2]) + '</small>' : ''); opts.appendChild(b);
-      });
-      form.appendChild(d);
-    });
-    var res = doc.createElement('div'); res.className = 'result'; res.setAttribute('aria-live', 'polite');
-    box.appendChild(form); box.appendChild(res);
-    function paint() {
-      Array.prototype.forEach.call(form.querySelectorAll('.opt'), function (b) {
-        var k = b.getAttribute('data-k'), v = b.getAttribute('data-v');
-        b.setAttribute('aria-pressed', String(k === 'goals' ? st.goals.indexOf(v) !== -1 : st[k] === v));
-      });
-    }
-    form.addEventListener('click', function (e) {
-      var b = e.target.closest('.opt'); if (!b) return; var k = b.getAttribute('data-k'), v = b.getAttribute('data-v');
-      if (k === 'goals') { var i = st.goals.indexOf(v); if (i === -1) st.goals.push(v); else st.goals.splice(i, 1); } else st[k] = v;
-      save('mo-finder', st); paint(); run();
-    });
-    function run() {
-      cat().then(function (C) {
-        var M = byId(C), r = rank(st, C), recs = matchRecipes(st, C), html = '';
-        if (recs.length) {
-          var rc = recs[0];
-          html += '<h3>Start from this recipe</h3><div class="recipe-wrap"><div class="recipe-head"><b>' + h(rc.title) + '</b><span>' + h(rc.when) + '</span></div><ol class="recipe">' +
-            rc.steps.map(function (s) { var o = M[s.t]; return '<li><b>' + (o ? '<a href="' + link(o) + '">' + h(s.b || o.name) + '</a>' : h(s.b)) + '</b>' + h(s.d) + '</li>'; }).join('') +
-            '</ol><p class="recipe-note"><strong>Expect:</strong> ' + h(rc.expect) + (rc.watch ? ' <strong>Watch:</strong> ' + h(rc.watch) : '') + '</p>' +
-            '<div class="pt-actions"><button class="btn" type="button" id="finderToStack">Send these steps to the stack builder</button><a class="btn" href="' + MO.base + '/20_stacking.html#r-' + rc.id + '">Why this order →</a></div></div>';
-          if (recs[1]) html += '<p class="lab-note">Also relevant: <a href="' + MO.base + '/20_stacking.html#r-' + recs[1].id + '">' + h(recs[1].title) + '</a>.</p>';
-        }
-        html += '<h3>Ranked shortlist <small class="lab-note">(' + r.top.length + ' techniques fit)</small></h3><ol class="rank">';
-        r.top.slice(0, 12).forEach(function (x) { var t = x.t, fam = (C.families.filter(function (f) { return f.id === t.family; })[0] || {}); html += '<li class="' + (fam.b || '') + '"><span class="rk-s">' + h(t.symbol) + '</span><span class="rk-t"><b><a href="' + link(t) + '">' + h(t.name) + '</a></b><span>' + h(t.what) + '</span></span><span class="rk-why">' + h(x.why) + '<br>risk ' + lvl(t.risk, true) + '</span></li>'; });
-        html += '</ol>';
-        var notes = (TARGET_NOTES[st.target] || []).map(function (m) { return '<li class="info">' + h(m) + '</li>'; }).join('');
-        if (notes) html += '<h3>On this target</h3><ul class="warnlist">' + notes + '</ul>';
-        if (r.stretch.length) html += '<h3>If you could afford more data or compute</h3><p class="lab-note">' + r.stretch.slice(0, 8).map(function (x) { return '<a href="' + link(x.t) + '">' + h(x.t.name) + '</a> (' + NEEDS[x.t.needs].toLowerCase() + ')'; }).join(' · ') + '</p>';
-        res.innerHTML = html;
-        var ts = doc.getElementById('finderToStack');
-        if (ts && recs.length) ts.addEventListener('click', function () { setStack(recs[0].steps.map(function (s) { return s.t; }).filter(function (i, k, a) { return M[i] && a.indexOf(i) === k; })); ts.textContent = '✓ Sent — open Chapter 20 or the Table to edit'; });
-      });
-    }
-    paint(); run();
   }
 
   // -------------------------------------------------------- stack builder
@@ -315,6 +281,40 @@
     });
   }
 
-  function init() { initTable(); initFinder(); initBuilder(); initMatrix(); }
+  // ------------------------------------------------------ the Datatype Map
+  function initDtmap() {
+    var box = doc.getElementById('dtmap'); if (!box) return;
+    var COLS = [['w8a8', 'W8A8', 'INT8 both'], ['fp8', 'FP8', 'E4M3'], ['w4a16', 'W4A16', 'weights only'], ['w4a8', 'W4A8', 'mixed'], ['w4a4', 'W4A4', 'INT4 both'], ['fp4', 'FP4', 'NVFP4 · MXFP4'], ['w3', '≤ W3', '3 bits or fewer'], ['w1', 'W1', 'binary · ternary']];
+    cat().then(function (C) {
+      var fams = {}; C.families.forEach(function (f) { fams[f.id] = f; });
+      var st = { model: 'all', col: '' };
+      function lead(t) { // which tags belong to “designed for”
+        var d = t.designed_for, on = {}, m, re = /W(\d+(?:\.\d+)?)(?:–W?(\d+))?(?:\s*A(\d+)(?:–A?(\d+))?)?/g;
+        if (/FP8/.test(d)) on.fp8 = 1; if (/NVFP4|FP4/.test(d)) on.fp4 = 1; if (/INT8/.test(d)) on.w8a8 = 1; if (/NF4/.test(d)) on.w4a16 = 1; if (/INT[123]\b/.test(d)) on.w3 = 1;
+        while ((m = re.exec(d))) {
+          var lo = +m[1], hi = m[2] ? +m[2] : lo, a = m[3] ? +m[3] : 16, a2 = m[4] ? +m[4] : a; if (lo > hi) { var x = lo; lo = hi; hi = x; }
+          if (lo < 2) on.w1 = 1; if (hi >= 2 && lo <= 3) on.w3 = 1; if (hi >= 8 && a <= 8) on.w8a8 = 1;
+          if (lo <= 4 && hi >= 4) { if (a >= 16) on.w4a16 = 1; if (Math.max(a, a2) >= 6 && a <= 8) on.w4a8 = 1; if (a <= 5) on.w4a4 = 1; }
+        }
+        return on;
+      }
+      function draw() {
+        var L = C.techniques.filter(function (t) { return t.datatypes.indexOf('any') === -1 && (st.model === 'all' || t.models.indexOf(st.model) !== -1 || t.models.indexOf('any') !== -1) && (!st.col || t.datatypes.indexOf(st.col) !== -1); });
+        var fam = '', html = '<div class="dtm-tools" role="group" aria-label="Model type">' + [['all', 'All models'], ['cnn', 'CNN'], ['vit', 'ViT'], ['llm', 'LLM'], ['diff', 'Diffusion']].map(function (m) { return '<button type="button" class="pill" data-m="' + m[0] + '" aria-pressed="' + (st.model === m[0]) + '">' + m[1] + '</button>'; }).join('') + '<span class="lab-note">' + L.length + ' techniques' + (st.col ? ' for this datatype' : ' tied to a datatype') + '</span></div>';
+        html += '<div class="compat-wrap"><table class="dtm"><thead><tr><th scope="col">Technique</th>' + COLS.map(function (c) { return '<th scope="col"><button type="button" data-c="' + c[0] + '" aria-pressed="' + (st.col === c[0]) + '"><b>' + c[1] + '</b><small>' + c[2] + '</small></button></th>'; }).join('') + '</tr></thead><tbody>';
+        L.forEach(function (t) {
+          if (t.family !== fam) { fam = t.family; html += '<tr class="dtm-f ' + fams[fam].b + '"><th colspan="' + (COLS.length + 1) + '" scope="colgroup">' + h(fams[fam].name) + '</th></tr>'; }
+          var on = lead(t);
+          html += '<tr class="' + fams[fam].b + '"><th scope="row"><a href="' + link(t) + '">' + h(t.name) + '</a></th>' + COLS.map(function (c) { var has = t.datatypes.indexOf(c[0]) !== -1, k = has ? (on[c[0]] ? 'des' : 'use') : ''; return '<td' + (k ? ' class="' + k + '" title="' + h(t.name + ' · ' + c[1] + ': ' + (k === 'des' ? 'designed for (' + t.designed_for + ')' : 'also used (' + t.also_used_with + ')')) + '"' : '') + '>' + (k === 'des' ? '●' : k === 'use' ? '○' : '') + '</td>'; }).join('') + '</tr>';
+        });
+        box.innerHTML = html + '</tbody></table></div><div class="compat-key"><span>● designed for</span><span>○ also used with</span><span>click a column to keep only its techniques</span></div>';
+      }
+      box.addEventListener('click', function (e) { var m = e.target.closest('[data-m]'), c = e.target.closest('[data-c]'); if (m) st.model = m.getAttribute('data-m'); else if (c) st.col = st.col === c.getAttribute('data-c') ? '' : c.getAttribute('data-c'); else return; draw(); });
+      draw();
+    });
+  }
+
+  root.MOAtlas = { pure: Pure, cat: cat, h: h, lvl: lvl, link: link, store: store, save: save, setStack: setStack, NEEDS: NEEDS };
+  function init() { initTable(); initBuilder(); initMatrix(); initDtmap(); }
   if (doc.readyState === 'loading') doc.addEventListener('DOMContentLoaded', init); else init();
 })(typeof window !== 'undefined' ? window : this);

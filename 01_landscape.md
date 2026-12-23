@@ -14,7 +14,7 @@ related:
 
 > **The one-sentence version:** Every optimization trades a little accuracy (or engineering time) for fewer bytes moved, fewer operations executed, or better use of the silicon — so the first job is to find out which of those your model is actually short of.
 
-A trained network is a program whose cost is set by three numbers: how many **bytes** it has to move, how many **operations** it has to execute, and how well those bytes and operations fit the **hardware** they run on. The ninety-nine techniques in this atlas each attack one or more of those numbers. None of them is free, and many of them only pay off when a particular number is the one that binds. This chapter builds the mental model you need to pick, order and stack them; the rest of the atlas fills in the detail.
+A trained network is a program whose cost is set by three numbers: how many **bytes** it has to move, how many **operations** it has to execute, and how well those bytes and operations fit the **hardware** they run on. The one hundred and twenty techniques in this atlas each attack one or more of those numbers. None of them is free, and many of them only pay off when a particular number is the one that binds. This chapter builds the mental model you need to pick, order and stack them; the rest of the atlas fills in the detail.
 
 ## Four budgets, one accuracy
 
@@ -108,17 +108,18 @@ The order is not dogma — QAT (stage 7) is sometimes run *before* structured pr
 
 ## What 2026 defaults look like
 
-The right first move depends on where the model runs. As of November 2026, this is what experienced teams reach for first — each row is a full recipe in [Chapter 20](20_stacking.html).
+The right first move depends on where the model runs. As of December 2026, this is what experienced teams reach for first — each row is a full recipe in [Chapter 20](20_stacking.html).
 
 | Deployment | First move | Then | Usually avoid |
 |---|---|---|---|
-| LLM on Blackwell (B200/B300, RTX 50) | NVFP4 W4A4 PTQ with MSE block scales | QAD if the gap is > 1 %; FP8/NVFP4 KV; EAGLE-3 | INT4 rotations by default — NVFP4’s fine scale removes most of their benefit |
+| LLM on Blackwell (B200/B300, RTX 50) | NVFP4 W4A4 PTQ with MSE block scales | QAD if the gap is > 1 %; FP8/NVFP4 KV; EAGLE-3 or DFlash drafter | INT4 rotations by default — NVFP4’s fine scale removes most of their benefit |
 | LLM on Hopper / MI300 | FP8 W8A8 | FP8 KV; INT4 weights (W4A16/W4A8) only for memory | Expecting W4A4 speed — no 4-bit math units |
 | LLM on one consumer GPU | AWQ/GPTQ INT4 g128 (W4A16) | KV INT8/FP8, draft-model speculation | Activation quantization for batch-1 latency |
 | LLM on CPU / Apple silicon | GGUF Q4_K_M (imatrix below 4 bits) | Q8_0 KV, small draft model | Unfused dequant paths |
 | MoE that does not fit | Expert pruning (REAP) | INT4/NVFP4 experts, FP8 attention | Expert merging before block-scaled quantization |
 | CNN on a mobile NPU | BN fold → CLE → bias correction → AdaRound | QAT if > 1 % drop | Ops the NPU does not support (CPU fallback) |
-| Diffusion transformer | SVDQuant W4A4 (low-rank branch) | Step distillation, fused kernels | Plain W4A4 without outlier handling |
+| Detector on a GPU or automotive board | INT8 with Q/DQ, float head | DepGraph channel pruning + distillation | Quantizing the box decode |
+| Diffusion transformer | Step distillation, or feature caching without training | SVDQuant W4A4 (low-rank branch), fused kernels | Plain W4A4 without outlier handling |
 | FPGA / dataflow | QAT to 2–4 bits per layer | Folding to balance stages | Architectures with many branches |
 
 <div class="callout trend"><span class="ct">2025–26 shift</span>
@@ -129,12 +130,12 @@ The right first move depends on where the model runs. As of November 2026, this 
 
 Every technique gets the same four artefacts, so you can compare them at a glance:
 
-- A **spec card** — what it is in one sentence, what it needs (no data, a calibration set, fine-tuning, a training run), how long it takes, what it buys, how risky it is for accuracy, where it pays off, what it stacks with and clashes with, the tools that implement it and the primary source. Ratings are 2-bit meters: four cells, quantized like everything else here.
+- A **spec card** — what it is in one sentence, the datatype it was designed for, what it needs (no data, a calibration set, fine-tuning, a training run), how long it takes, what it buys, how risky it is for accuracy, where it pays off, what it stacks with and clashes with, the tools that implement it and the primary source. Ratings are 2-bit meters: four cells, quantized like everything else here.
 - An **algorithm plate** — pseudocode you can step through line by line with ▶, each line annotated with what it does and why, and for many algorithms a figure that changes as you step.
 - **Code that has been run** — NumPy or PyTorch on CPU, with the printed output pasted from the run. Toolkit snippets that need a GPU or a model download are marked as such.
 - A place in a **stack** — links to the techniques it composes with, and the recipes in Chapter 20 that use it.
 
-The same data is machine-readable: [`techniques.json`](assets/data/techniques.json) holds all 99 records and the recipes, and [`llms.txt`](llms.txt) tells an agent how to use them.
+The same data is machine-readable: [`techniques.json`](assets/data/techniques.json) holds every record, with its designed-for datatype, and the recipes, and [`llms.txt`](llms.txt) tells an agent how to use them.
 
 <div class="callout ponder"><span class="ct">Open question</span>
 <p>If the next generation of accelerators makes 4-bit math as cheap as memory reads, decode stays memory-bound and prefill stops being compute-bound at the same time. Which of today’s techniques — most of which assume one regime or the other — still matter when both regimes are bandwidth-limited?</p>

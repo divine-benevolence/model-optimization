@@ -13,10 +13,14 @@
 <div><dt>cost</dt><dd><span class="lvl" aria-hidden="true">{% for i in (0..3) %}<i{% if i <= t.cost %} class="on"{% endif %}></i>{% endfor %}</span>{{ cost_t[t.cost] }}</dd></div>
 <div><dt>buys</dt><dd>{{ t.gain }}</dd></div>
 <div><dt>risk</dt><dd><span class="lvl risk" aria-hidden="true">{% for i in (0..3) %}<i{% if i <= t.risk %} class="on"{% endif %}></i>{% endfor %}</span>{{ risk_t[t.risk] }} accuracy risk</dd></div>
+<div class="full spec-dt"><dt>datatype</dt><dd><b class="dtp">{{ t.design }}</b>{% if t.also %}<span class="dta">Also: {{ t.also }}.</span>{% endif %}</dd></div>
 <div class="full"><dt>pays off on</dt><dd>{{ t.hw }}</dd></div>
 <div class="full"><dt>stacks with</dt><dd>{% for w in t.with %}{% assign o = site.data.techniques | where: "id", w | first %}{% if o %}<a class="chip" href="{{ o.ch | append: '.html#t-' | append: o.id | relative_url }}">{{ o.name }}</a>{% endif %}{% endfor %}</dd></div>
 {%- if t.avoid.size > 0 %}
 <div class="full"><dt>clashes with</dt><dd>{% for w in t.avoid %}{% assign o = site.data.techniques | where: "id", w | first %}{% if o %}<a class="chip" href="{{ o.ch | append: '.html#t-' | append: o.id | relative_url }}">{{ o.name }}</a>{% endif %}{% endfor %}</dd></div>
+{%- endif %}
+{%- if t.cross %}
+<div class="full spec-x"><dt>crosses over</dt><dd>{{ t.cross | markdownify | remove: '<p>' | remove: '</p>' | strip }}</dd></div>
 {%- endif %}
 <div class="full"><dt>tools</dt><dd>{{ t.tools | join: " · " }}</dd></div>
 </dl>

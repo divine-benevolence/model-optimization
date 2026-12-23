@@ -1,7 +1,7 @@
 ---
 title: "LLM Weight-Only PTQ"
 description: "Quantizing billion-parameter transformers' weights to 4, 3 and 2 bits with calibration data: the layer-wise Hessian objective, GPTQ (implemented), AWQ, HQQ, SpQR/SqueezeLLM, incoherence and vector quantization (QuIP#, QTIP, AQLM), GGUF k-quants and imatrix, AutoRound and EXL2/EXL3."
-techniques: [gptq, awq, hqq, spqr, quip, aqlm, gguf, autoround, exl]
+techniques: [gptq, awq, hqq, spqr, quip, aqlm, gguf, autoround, exl, gptaq]
 related:
   - { id: langmod-qtech, why: "Producing GPTQ/AWQ/GGUF checkpoints for real models in 2026." }
   - { id: langmod-qbench, why: "Benchmarks across formats and a decision guide." }
@@ -118,6 +118,50 @@ INT4 g128: GPTQ + act-order 3.602e-04
 <div class="callout practice"><span class="ct">In practice</span>
 <p>Defaults that work: 128–512 calibration sequences of 2048 tokens from a general corpus (C4, FineWeb) or the target domain; group size 128; symmetric or asymmetric (asymmetric is slightly better at 4 bits); dampening 0.01, raised to 0.1 if the Cholesky fails; act-order on with <em>static groups</em> so kernels need no per-column index gather. Quantize layers sequentially and feed each layer the inputs produced by the already-quantized layers before it. A 70 B model takes a few GPU-hours.</p>
 </div>
+
+### GPTAQ: aim at the original output
+
+{% include spec.html id="gptaq" %}
+
+GPTQ minimises $\|(W-\hat W)X\|^2$ with the *same* inputs on both sides. In a real network the earlier layers are already quantized, so layer $\ell$ receives $\hat X$, not $X$. You can feed $\hat X$ to GPTQ, but then it copies the behaviour of the original weights on wrong inputs. **GPTAQ** (Li et al., 2025) asks for what you really want: the original output, produced from the inputs the layer will actually see.
+
+$$\min_{\hat W}\ \| W X - \hat W \hat X \|_F^2 .$$
+
+Expand the square and you get ordinary GPTQ with $H = 2\hat X \hat X^\top$, started from *shifted* weights: the least-squares solution $W^\star = W X\hat X^\top(\hat X\hat X^\top)^{-1}$. The rest of the algorithm is unchanged.
+
+```python
+import numpy as np
+rng = np.random.default_rng(3)
+d_out, d_in, n, bits = 64, 96, 4096, 3
+X = rng.standard_normal((d_in, 24)) @ rng.standard_normal((24, n)) * .3 + .4 * rng.standard_normal((d_in, n))
+Xq = X * (1 + .15 * rng.standard_normal((d_in, 1))) + .15 * rng.standard_normal(X.shape)   # what earlier quantized layers deliver: gain errors + noise
+W = rng.standard_normal((d_out, d_in)) * .05
+
+def gptq(W0, Xc):                                                  # per-row scale, fixed order
+    W = W0.copy(); s = np.abs(W).max(1) / (2 ** (bits - 1) - 1); H = 2 * Xc @ Xc.T / n; H += .01 * np.diag(H).mean() * np.eye(d_in)
+    U = np.linalg.cholesky(np.linalg.inv(H)).T; Q = np.zeros_like(W)
+    for j in range(d_in):
+        Q[:, j] = np.clip(np.round(W[:, j] / s), -2 ** (bits - 1), 2 ** (bits - 1) - 1) * s
+        W[:, j + 1:] -= np.outer((W[:, j] - Q[:, j]) / U[j, j], U[j, j + 1:])
+    return Q
+Hq = Xq @ Xq.T; Wstar = W @ X @ Xq.T @ np.linalg.inv(Hq + .01 * np.diag(Hq).mean() * np.eye(d_in))
+err = lambda Q: np.linalg.norm(W @ X - Q @ Xq) ** 2 / np.linalg.norm(W @ X) ** 2
+print(f"error against the ORIGINAL output, W{bits}")
+print(f"  no weight quantization at all  {err(W):.4f}")
+print(f"  GPTQ calibrated on X           {err(gptq(W, X)):.4f}")
+print(f"  GPTQ calibrated on X-hat       {err(gptq(W, Xq)):.4f}")
+print(f"  GPTAQ                          {err(gptq(Wstar, Xq)):.4f}")
+```
+
+```text
+error against the ORIGINAL output, W3
+  no weight quantization at all  0.0342
+  GPTQ calibrated on X           0.0561
+  GPTQ calibrated on X-hat       0.0553
+  GPTAQ                          0.0249
+```
+
+The gain is largest when activations are quantized too, or when weights go below 4 bits. The authors report DeiT-S at W2A4 rising from 38.4 % to 46.8 % top-1. If you have used AdaRound on CNNs this will look familiar: good implementations always fed quantized inputs and matched full-precision outputs.
 
 ## AWQ: protect the salient channels
 
@@ -327,6 +371,100 @@ ar.quantize_and_save("./qwen3-8b-w4g128", format="auto_gptq")       # or "auto_r
 
 ExLlamaV2’s **EXL2** format quantizes with GPTQ-style error feedback but lets each layer — and groups within layers — use a different bit-width (2, 3, 4, 5, 6, 8), chosen by measuring the error each choice causes, to hit an arbitrary *average* such as 3.25 or 4.65 bits per weight. You choose the model size that fits your VRAM and the format spends the bits where they matter most — arbitrary bit-width (Chapter 5) and mixed precision (Chapter 9) in one artefact. **EXL3** (2025) keeps the variable rate but replaces scalar rounding with QTIP trellis codes, improving quality most below 4 bits.
 
+## GPTQ on convolutions
+
+GPTQ was published for language models, at **W4A16**: 4-bit weights, 16-bit activations, groups of 128. Nothing in the algorithm is about language. It needs a weight matrix and the inputs that multiply it. This section shows how to give it a convolution, what changes, and what you gain.
+
+### A convolution is a linear layer on patches
+
+Take every position where the kernel lands, flatten the patch of input under it into a column, and call the matrix of all columns $X$. Flatten each output channel’s kernel into a row and call that $W$. Then the convolution is $WX$. PyTorch calls the first step `unfold`.
+
+| Layer | Rows of W | Inputs per row | Hessian | Note |
+|---|---|---|---|---|
+| Linear | $d_{out}$ | $d_{in}$ | one, $d_{in} \times d_{in}$ | the LLM case |
+| Conv k×k | $C_{out}$ | $C_{in}k^2$ | one, e.g. 256·9 = 2,304 wide | each image gives thousands of columns |
+| Pointwise 1×1 | $C_{out}$ | $C_{in}$ | one | identical to a linear layer |
+| Grouped, g groups | $C_{out}/g$ per group | $C_{in}k^2/g$ | g small ones | run group by group |
+| Depthwise k×k | 1 per channel | $k^2$ = 9 | one 9×9 per channel | few weights to compensate with |
+
+```python
+import torch, torch.nn as nn, torch.nn.functional as F
+torch.manual_seed(0)
+
+def columns(conv, x):                                             # (groups, inputs per output, positions)
+    p = F.unfold(x, conv.kernel_size, conv.dilation, conv.padding, conv.stride)
+    n, _, l = p.shape
+    return p.reshape(n, conv.groups, -1, l).permute(1, 2, 0, 3).flatten(2)
+
+@torch.no_grad()
+def gptq_conv(conv, x, bits=4, damp=.01, nearest=False):
+    X, qmax = columns(conv, x), 2 ** (bits - 1) - 1
+    W = conv.weight.reshape(conv.groups, conv.out_channels // conv.groups, -1).double().clone(); Q = W.clone()
+    for g in range(conv.groups):
+        w, Xg = W[g], X[g].double(); s = w.abs().amax(1) / qmax    # one scale per output channel, as NPUs expect
+        rnd = lambda v: (v / s).round().clamp(-qmax - 1, qmax) * s
+        H = 2 * Xg @ Xg.T / Xg.shape[1]; H += damp * H.diag().mean() * torch.eye(len(H), dtype=H.dtype)
+        U = torch.linalg.cholesky(torch.linalg.inv(H)).T
+        for j in range(w.shape[1]):
+            Q[g, :, j] = rnd(w[:, j])
+            if not nearest: w[:, j + 1:] -= torch.outer((w[:, j] - Q[g, :, j]) / U[j, j], U[j, j + 1:])
+    out = nn.Conv2d(conv.in_channels, conv.out_channels, conv.kernel_size, conv.stride, conv.padding, conv.dilation, conv.groups, bias=False)
+    out.weight.copy_(Q.reshape(conv.weight.shape).float()); return out
+
+smooth = lambda c: F.avg_pool2d(torch.randn(16, c, 34, 34), 3, 1) * 3     # neighbouring pixels are correlated, as in real feature maps
+mix = nn.Conv2d(16, 32, 1); x = F.relu(mix(smooth(16))).detach(); xt = F.relu(mix(smooth(16))).detach()   # calibration, test
+cases = {"standard 3x3": nn.Conv2d(32, 32, 3, padding=1, bias=False), "pointwise 1x1": nn.Conv2d(32, 32, 1, bias=False),
+         "depthwise 3x3": nn.Conv2d(32, 32, 3, padding=1, groups=32, bias=False)}
+c = cases["standard 3x3"]; W, X = c.weight.reshape(32, -1), columns(c, x)[0]
+print("conv(x) equals W @ patches:", torch.allclose(c(x).permute(1, 0, 2, 3).flatten(1), W @ X, atol=1e-5), "| X is", tuple(X.shape))
+for name, c in cases.items():
+    y = c(xt); e = lambda q: ((q(xt) - y).pow(2).sum() / y.pow(2).sum()).item()
+    a, b = e(gptq_conv(c, x, nearest=True)), e(gptq_conv(c, x))
+    print(f"{name:14s} W4 output error on new images: nearest {a:.5f} -> GPTQ {b:.5f}  ({a / b:.1f}x lower)")
+```
+
+```text
+conv(x) equals W @ patches: True | X is (288, 16384)
+standard 3x3   W4 output error on new images: nearest 0.00612 -> GPTQ 0.00175  (3.5x lower)
+pointwise 1x1  W4 output error on new images: nearest 0.00555 -> GPTQ 0.00240  (2.3x lower)
+depthwise 3x3  W4 output error on new images: nearest 0.00635 -> GPTQ 0.00211  (3.0x lower)
+```
+
+Four details matter in practice.
+
+- **Subsample positions.** One 224-pixel image gives up to 50,176 columns, and neighbours are nearly identical. A few hundred random positions per image, over 128 to 512 images, is plenty.
+- **One scale per output channel.** Most NPUs and CNN runtimes have no group-wise scales. Keep GPTQ’s per-row scale; act-order is then free, because no groups are broken up.
+- **Fold BatchNorm first**, or quantize the convolution and fold later, but keep it the same way in calibration and deployment.
+- **Use the inputs of the already-quantized network**, as GPTAQ does, and end with bias correction.
+
+### What it buys, measured
+
+{% include xres.html rows="w4-rtn-mse,w4-rtn-mse-bc,w4-gptq,w4-gptq-bc,w3-rtn-mse-bc,w3-gptq-bc" cap="GPTQ on CNN weights, 4 and 3 bits" %}
+
+- **At 4 bits GPTQ was the best weight method we tried** on both networks. Nearest rounding is unusable without bias correction and respectable with it.
+- **MobileNetV2 stays harder.** A depthwise channel has nine weights and nine inputs, so there is little to compensate with. If a few points matter, keep the depthwise layers at 8 bits; they hold a small share of the weights.
+- **At 3 bits the gap widens**, and neither network is close to the original. That is where QAT ([Chapter 10](10_qat.md)) starts to pay.
+
+### Which datatype is this for?
+
+On an LLM, W4A16 is popular because decoding is limited by memory traffic. A CNN reuses each weight at thousands of positions, so weight traffic is rarely the limit and W4A16 mostly shrinks the file. For CNNs the useful target is **W4A8**: INT4 weights and INT8 activations, on NPUs that have such a mode (check yours; many do not speed up over W8A8). GPTQ produces the weights; the activations get ordinary static INT8 calibration ([Chapter 4](04_calibration.md)).
+
+<div class="callout warn"><span class="ct">Two different methods are called GPTQ</span>
+<p>In Sony’s <a href="https://sony.github.io/model_optimization/">Model Compression Toolkit</a>, GPTQ means <strong>Gradient-based</strong> Post-Training Quantization. It learns rounding offsets by gradient descent against the float network, which makes it a relative of AdaRound and BRECQ, and it has supported CNNs from the start. The GPTQ of this chapter (Frantar et al., 2022) uses a Hessian and no gradient steps. When a vendor says “we support GPTQ for CNNs”, ask which one. Both are reasonable, but their run time, hyper-parameters and failure modes differ.</p>
+</div>
+
+### Which other methods here carry over?
+
+| Method | On CNNs | Why |
+|---|---|---|
+| GPTQ, GPTAQ | yes | only needs weights and layer inputs |
+| AutoRound | yes | it is AdaRound with signed gradients; most tools accept `Conv2d` or need a small wrapper |
+| AWQ | little gain | it protects channels with very large activations. After BatchNorm and ReLU, channels are far more even |
+| HQQ | possible | needs small groups to shine; per-channel scales leave it little to optimise |
+| SpQR | rarely | a sparse side matrix is slow on NPUs |
+| AQLM, QuIP# | niche | product quantization was used on ResNet-50 in 2019, before LLMs (Chapter 15). Decoding a codebook costs more than a CNN saves in traffic |
+| GGUF, EXL | no | file formats of LLM runtimes |
+
 ## Choosing a weight-only method
 
 | Method | Data | Time (70 B) | 4-bit quality | 3-bit | 2-bit | Kernels |
@@ -370,6 +508,8 @@ oneshot(model="meta-llama/Llama-3.1-8B-Instruct", dataset="open_platypus", recip
 - AWQ scales up the input channels with large activations so their weights round more finely; a one-parameter grid search per layer.
 - HQQ is calibration-free and fast; SpQR and SqueezeLLM keep a sparse set of sensitive weights in FP16.
 - Below 3 bits, incoherence (Hadamard) plus vector/trellis/additive codebooks (QuIP#, QTIP, AQLM) win; GGUF k-quants and EXL2/EXL3 make fractional bit-rates practical.
+- GPTAQ matches the original output from the inputs the quantized network really delivers. It is GPTQ started from shifted weights.
+- A convolution is a linear layer on unfolded patches, so GPTQ runs on CNNs. Use per-channel scales, sample positions, finish with bias correction, and target W4A8.
 
 ## Check Yourself
 
@@ -383,6 +523,8 @@ oneshot(model="meta-llama/Llama-3.1-8B-Instruct", dataset="open_platypus", recip
 <p>144 bytes per 256 weights = 4.5 bpw: 128 bytes of 4-bit codes, 12 bytes of 6-bit sub-block scales and mins (8 sub-blocks of 32), and 4 bytes for the FP16 super-block scale and min.</p></details>
 <details class="check"><summary>Why do vector quantizers beat scalar ones at the same bits per weight?</summary>
 <p>A d-dimensional codebook can place its 2^(bd) points to fill space more efficiently (granular gain — e.g. the E8 lattice) and to follow the joint distribution (shaping gain), rather than being restricted to a Cartesian product of scalar grids. The gain grows with dimension; QTIP’s trellis reaches very high effective dimension cheaply.</p></details>
+<details class="check"><summary>GPTQ needs a Hessian of the layer inputs. What are the “inputs” of a 3×3 convolution with 64 input channels, and of a depthwise one?</summary>
+<p>For the standard convolution, each output value is a dot product of 64·9 = 576 weights with a flattened patch, so the Hessian is 576×576 and shared by all output channels. For the depthwise one, each channel sees only its own 9 inputs, so there is one 9×9 Hessian per channel.</p></details>
 
 ## References
 
@@ -403,6 +545,9 @@ oneshot(model="meta-llama/Llama-3.1-8B-Instruct", dataset="open_platypus", recip
 | AutoRound (SignRound) | Cheng et al., 2023 | [arXiv:2309.05516](https://arxiv.org/abs/2309.05516) | Signed-gradient rounding |
 | ExLlamaV3 | turboderp, 2025 | [github](https://github.com/turboderp-org/exllamav3) | EXL3 |
 | llm-compressor | vLLM project | [github](https://github.com/vllm-project/llm-compressor) | Production GPTQ/AWQ pipeline |
+| GPTAQ | Li et al., ICML 2025 | [arXiv:2504.02692](https://arxiv.org/abs/2504.02692) | Asymmetric calibration; ViT and LLM results |
+| Optimal Brain Compression (OBQ) | Frantar & Alistarh, NeurIPS 2022 | [arXiv:2208.11580](https://arxiv.org/abs/2208.11580) | The CNN ancestor of GPTQ |
+| Model Compression Toolkit: GPTQ (gradient-based) | Sony | [docs](https://sony.github.io/model_optimization/model_compression_toolkit/gptq/) | The other method of the same name |
 
 ---
 

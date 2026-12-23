@@ -13,7 +13,7 @@ How the atlas is written and built, so new chapters and edits stay consistent. N
 1. **Compute, do not recall.** Bits per weight, memory, FLOPs, cache sizes and speed bounds are computed in a code block or a lab, with assumptions written in the code.
 2. **Run every code block.** A ```` ```python ```` block followed by a ```` ```text ```` block is executed by `tools/run_snippets.py`, which writes the real output. Blocks that need a GPU, a model download or a vendor SDK start with `# no-run`.
 3. **Prose follows the output.** If a result contradicts the draft text, change the text.
-4. **Dense throughput only**, dated hardware facts (“as of November 2026”), primary sources with arXiv IDs checked against titles; every chapter ends with a References table.
+4. **Dense throughput only**, dated hardware facts (“as of December 2026”), primary sources with arXiv IDs checked against titles; every chapter ends with a References table.
 5. **Labs and text agree.** Pure functions in `assets/js/mo-labs.js` and `assets/js/mo-atlas.js` are checked by `tools/test_labs.js` against the numbers printed in chapters.
 
 ## Chapter skeleton
@@ -64,7 +64,9 @@ No inline `style=""` in content. Raw HTML blocks must not contain blank lines. U
 
 ## Data
 
-- `_data/techniques.yml` — the 99 techniques (fields documented at the top of the file). Adding a technique means renumbering `n` and keeping the count at 99 — or renaming the Table.
+- `_data/techniques.yml` — the techniques (fields documented at the top of the file). Adding one means renumbering `n` in family order and updating the count in `tools/test_labs.js`, `.github/workflows/check.yml`, `_config.yml` and `README.md`. Every record needs `design` (the datatype it was designed for) and `dt` (filter tags); add `cross` when it travels between CNNs and LLMs.
+- `_data/bigpic.yml` — the words of `big_picture.md`; the drawings are in `assets/js/mo-bigpic.js`, one scene per id.
+- `_data/crossover.yml` — written by `tools/export_crossover.py` from the JSON of `tools/crossover_bench.py`. Show it with `{% include xres.html rows="…" cap="…" %}`. Never type these numbers by hand.
 - `_data/substrate.yml` — formats and schemes under the Table. `_data/families.yml` — Table columns and colours.
 - `_data/recipes.yml` — ordered stacks; `match` drives the Finder.
 - `_data/labs.yml`, `_data/related.yml` — labs and companion links.

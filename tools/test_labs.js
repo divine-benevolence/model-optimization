@@ -87,8 +87,8 @@ check('ch19 8-bit CNN weights do not stay resident on the NPU', s88.npu.resident
 const catPath = process.argv[2] || path.join(__dirname, '..', '_site', 'assets', 'data', 'techniques.json');
 if (fs.existsSync(catPath)) {
   const cat = JSON.parse(fs.readFileSync(catPath, 'utf8'));
-  check('catalogue has 99 techniques', cat.techniques.length === 99);
-  check('catalogue numbers are 1..99', cat.techniques.every((t, i) => t.n === i + 1));
+  check('catalogue has 120 techniques', cat.techniques.length === 120);
+  check('catalogue numbers are 1..120', cat.techniques.every((t, i) => t.n === i + 1));
   const ids = new Set(cat.techniques.map(t => t.id));
   check('every stacks_with/clashes_with id exists', cat.techniques.every(t => t.stacks_with.concat(t.clashes_with).every(i => ids.has(i))));
   check('every recipe step references a technique or a format', cat.recipes.every(r => r.steps.length >= 3));
@@ -105,6 +105,48 @@ if (fs.existsSync(catPath)) {
   check('finder: Blackwell recipe proposed first', rc.length && rc[0].id === 'llm-blackwell', rc.map(x => x.id));
   const rc2 = A.matchRecipes({ model: 'cnn', target: 'mobile', goals: ['lat'], data: 'calib' }, cat);
   check('finder: CNN on NPU recipe proposed', rc2.some(x => x.id === 'cnn-npu'), rc2.map(x => x.id));
+
+  // Datatype and cross-over fields
+  const TAGS = Object.keys(cat.scales.datatype_tags);
+  check('every technique names its designed-for datatype', cat.techniques.every(t => t.designed_for && t.datatypes.length && t.datatypes.every(d => TAGS.includes(d))));
+  check('GPTQ was designed for W4A16, SmoothQuant for W8A8', /W4A16/.test(cat.techniques.find(t => t.id === 'gptq').designed_for) && /W8A8/.test(cat.techniques.find(t => t.id === 'smooth').designed_for));
+
+  // The selector: every combination must give a plan that fits, in order, without clashes
+  const F = require('../assets/js/mo-finder.js');
+  const byId = A.byId(cat), opt = k => F.HAVE.concat(F.WANT).find(d => d[0] === k)[2].map(o => o[0]);
+  const goalSets = [['mem'], ['lat'], ['thr'], ['energy'], ['size'], ['train'], ['mem', 'lat'], []];
+  const bad = { model: [], target: [], order: [], clash: [], empty: [], link: [] }; let combos = 0;
+  for (const model of opt('model')) for (const kind of model === 'cnn' ? opt('kind') : ['plain']) for (const target of opt('target')) for (const data of opt('data'))
+    for (const start of opt('start')) for (const goals of goalSets) for (const tol of opt('tol')) for (const bits of opt('bits')) {
+      const q = { model, kind, target, data, start, goals, tol, bits }, p = F.plan(q, cat), key = F.encode(q); combos++;
+      if (!p.steps.length && !p.watch.length) bad.empty.push(key);
+      for (const st of p.steps) {
+        const t = byId[st.t]; if (!t) continue;
+        if (!t.models.includes(model) && !t.models.includes('any')) bad.model.push(st.t + ' ' + key);
+        if (!t.targets.includes(target) && !t.targets.includes('any')) bad.target.push(st.t + ' ' + key);
+      }
+      if (p.steps.some((st, i) => i && st.stage < p.steps[i - 1].stage && p.steps[i - 1].t !== 'lora')) bad.order.push(key);
+      if (A.analyseStack(p.steps.map(st => st.t), cat).notes.some(n => n.kind === 'clash' || n.kind === 'redundant')) bad.clash.push(key);
+      if (F.encode(F.decode(key)) !== F.encode(F.clean(q))) bad.link.push(key);
+    }
+  for (const k in bad) check('selector: no ' + k + ' problem in ' + combos + ' combinations', bad[k].length === 0, bad[k].slice(0, 3));
+
+  // The Big Picture: words, drawings and links agree
+  const root = path.join(__dirname, '..'), rd = f => fs.readFileSync(path.join(root, f), 'utf8');
+  const BP = require('../assets/js/mo-bigpic.js'), yml = rd('_data/bigpic.yml');
+  const sc = [...yml.matchAll(/^  - id: (\w+)$/gm)].map(m => m[1]), from = [...yml.matchAll(/from: (\w+)/g)].map(m => m[1]);
+  check('big picture: scene ids match', JSON.stringify(sc) === JSON.stringify(BP.S.map(x => x.id)), sc);
+  check('big picture: acts start where the drawings say', from.every((id, i) => BP.byId[id].act === i && BP.S.findIndex(x => x.act === i) === sc.indexOf(id)), from);
+  check('big picture: every scene draws', BP.S.every(x => { const o = x.draw(); return o.length > 200 && !/NaN|undefined|Infinity/.test(o); }));
+  const go = [...yml.matchAll(/^    go: \[(.*)\]$/gm)].flatMap(m => m[1].split(', '));
+  check('big picture: linked pages exist', go.every(g => fs.existsSync(path.join(root, g + '.md'))), go.filter(g => !fs.existsSync(path.join(root, g + '.md'))));
+  const N = BP.N;
+  check('big picture: ridge point 295', near(N.ridge, 295.2, 0.1), N.ridge);
+  check('big picture: clip near 2.5 and 4 sigma', near(N.umin(4), 2.5, 0.15) && near(N.umin(8), 4.0, 0.15), [N.umin(4), N.umin(8)]);
+  check('big picture: 589,824 / 67,840 = 8.7', N.conv.std === 589824 && N.conv.dw === 67840 && near(N.conv.std / N.conv.dw, 8.7, 0.01));
+  check('big picture: gains compound to about 15x', near(N.gain[3] / N.gain[0], 15.2, 0.1), N.gain);
+  const cx = rd('_data/crossover.yml'), row = (n, k) => +(cx.slice(cx.indexOf('\n' + n + ':')).match(new RegExp('\\n    ' + k + ': \\{ top1: [\\d.]+, agree: ([\\d.]+)')) || [])[1];
+  check('big picture: measured bars equal _data/crossover.yml', ['resnet18', 'mobilenetv2'].every(n => N.cx[n].gptq === row(n, 'w4-gptq') && N.cx[n].bc === row(n, 'w4-rtn-mse-bc') && N.cx[n].rtn === row(n, 'w4-rtn-mse') && N.cx[n].gptqbc === row(n, 'w4-gptq-bc')), N.cx);
 } else {
   console.log('(instrument checks skipped: build the site first to create ' + catPath + ')');
 }

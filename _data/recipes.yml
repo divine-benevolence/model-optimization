@@ -99,6 +99,32 @@
     - { t: qat, b: "QAT only if drop > 1 %", d: "Start from the PTQ encodings; a few epochs." }
   expect: "Within ~0.5–1 % of FP32 top-1 at INT8 on MobileNet/EfficientNet-class models."
 
+- id: cnn-w4a8
+  title: "CNN with 4-bit weights, without retraining"
+  when: "CNN · NPU or CPU with INT4 weights · size or memory"
+  match: { model: [cnn], goal: [size, mem], data: [calib] }
+  steps:
+    - { t: bnfold, b: "Fold BatchNorm", d: "GPTQ must see the weights that will be deployed." }
+    - { t: gptq, b: "GPTQ on unfolded convolutions", d: "INT4 per output channel. First, last and depthwise layers stay at INT8. Few hundred images, few hundred positions each." }
+    - { t: pct, b: "Static INT8 activations", d: "Percentile or MSE ranges, collected with the 4-bit weights in place." }
+    - { t: bc, b: "Bias correction last", d: "Subtract the remaining mean shift of every channel." }
+    - { t: hawq, b: "Return the worst layers to INT8", d: "Rank layers by the KL they cause and upgrade until you are within budget." }
+  expect: "About half the size of an INT8 model. Our ResNet-18 kept its top-1 within noise with 4-bit weights; MobileNetV2 lost a few points."
+  watch: "Check that the chip runs W4A8 faster than W8A8. Many expand 4-bit weights and only save memory."
+
+- id: cnn-detector
+  title: "A detector on a GPU or automotive board"
+  when: "YOLO-type CNN · TensorRT · latency"
+  match: { model: [cnn], target: [gpu, hopper, blackwell], goal: [lat, thr, energy] }
+  steps:
+    - { t: depgraph, b: "Prune channel groups", d: "20–40 %, rounded to multiples of 16, with ratios set from measured latency." }
+    - { t: densekd, b: "Distil neck features and scores", d: "Channel-wise or focal distillation from the unpruned model." }
+    - { t: pct, b: "INT8 PTQ with Q/DQ nodes", d: "Per-channel weights, static activations. Leave box decode and the last convolutions in FP16." }
+    - { t: qat, b: "Short QAT if small objects suffer", d: "A few epochs from the PTQ scales, with the distillation loss kept on." }
+    - { t: fusion, b: "Build with TensorRT and check fusions", d: "Look for reformat layers and Q/DQ pairs that did not fuse." }
+  expect: "Pruning and INT8 multiply. Measure on the board, including resize and non-maximum suppression."
+  watch: "Report mAP by object size. Never put boxes and scores into one quantized tensor."
+
 - id: cnn-mcu
   title: "Tiny model on a microcontroller"
   when: "CNN · Cortex-M / MCU · ~256 KB RAM"
@@ -126,9 +152,9 @@
   when: "Diffusion · GPU · latency/memory"
   match: { model: [diff] }
   steps:
+    - { t: stepkd, b: "Step distillation, or a released few-step model", d: "4 steps instead of 30–50 multiplies with everything below. No training budget? Use feature caching on the long sampler." }
     - { t: lrquant, b: "SVDQuant W4A4", d: "Low-rank 16-bit branch absorbs outliers; residual in INT4/NVFP4." }
     - { t: smooth, b: "Smoothing into the branch", d: "Migrate activation outliers to weights, then to the low-rank branch." }
-    - { t: kdlogit, b: "Step distillation", d: "Fewer denoising steps (consistency/adversarial distillation) multiplies with quantization." }
     - { t: fusion, b: "Fused low-rank + 4-bit kernel", d: "Otherwise the extra branch eats the speed-up." }
   expect: "~3.5× less memory and ~3× faster per step for FLUX-class models (reported), visually close to BF16."
 

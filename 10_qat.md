@@ -1,7 +1,7 @@
 ---
 title: "Quantization-Aware Training"
 description: "Training with the quantizer in the loop: fake-quant and the straight-through estimator, BatchNorm folding during QAT, learned step sizes (LSQ, LSQ+) and clipping (PACT), QAT for LLMs (LLM-QAT, EfficientQAT, ParetoQ), ternary models trained from scratch (BitNet b1.58), and FP8/FP4 low-precision training."
-techniques: [qat, lsq, pact, llmqat, paretoq, bitnet, lptrain]
+techniques: [qat, lsq, pact, llmqat, paretoq, bitnet, lptrain, apot, dampen, a2q, bnn]
 related:
   - { id: training-qat, why: "The training loops QAT plugs into." }
   - { id: langmod-kd, why: "QAD — QAT with a distillation loss — for LLMs." }
@@ -143,6 +143,126 @@ Learning the step against the weight MSE recovers the grid-search optimum; in re
 
 **PACT** (Choi et al., 2018) replaces ReLU with a clipped ReLU whose ceiling $\alpha$ is learned: $y = \operatorname{clip}(x, 0, \alpha)$, then quantize $[0, \alpha]$ uniformly. The gradient with respect to $\alpha$ is 1 for inputs above $\alpha$ and 0 below, so $\alpha$ grows when clipping hurts and an L2 penalty pulls it down otherwise. PACT was the first method to make 4-bit (and 2-bit, for weights) ImageNet CNNs close to FP accuracy; LSQ subsumes it for most uses, but PACT’s explicit clip is still what FPGA flows (Brevitas’ `QuantReLU` with a learned `max_val`) often use.
 
+## When low-bit QAT will not settle: oscillation
+
+{% include spec.html id="dampen" %}
+
+At 4 bits and below, some weights never converge. If the best value lies between two grid points, the straight-through gradient pushes the latent weight up while it rounds down, and down once it rounds up. It flips across the threshold for the rest of training. Nagel et al. (2022) showed two consequences: the BatchNorm statistics are corrupted because the integer weights keep moving, and training ends on an arbitrary side. Depthwise layers suffer most, because one flipped weight out of nine is a large change.
+
+```python
+import torch
+torch.manual_seed(0)
+s = 0.1; target = torch.rand(1000) * 0.6 - 0.3                    # best real value of each weight, usually between grid points
+def train(mode, steps=2000, lr=0.02):
+    w = target + 0.02 * torch.randn(1000); flips = torch.zeros(1000); frozen = torch.zeros(1000, dtype=torch.bool)
+    freq = torch.zeros(1000); prev = torch.round(w / s)
+    for t in range(steps):
+        q = torch.round(w / s) * s
+        g = q - target + 0.02 * torch.randn(1000)                  # straight-through gradient of (q - target)^2 / 2, with mini-batch noise
+        if mode == "dampen": g = g + min(1.5, 3 * t / steps) * (w - q)     # pull the latent weight to its bin centre, more strongly over time
+        w = torch.where(frozen, w, w - lr * g); now = torch.round(w / s); f = (now != prev).float(); prev = now
+        freq = 0.98 * freq + 0.02 * f
+        if mode == "freeze" and t > 200: new = (freq > 0.02) & ~frozen; w[new] = prev[new] * s; frozen |= new
+        if t >= steps - 500: flips += f
+    return (flips > 0).float().mean().item(), ((torch.round(w / s) * s - target).abs().mean()).item()
+for m in ("plain STE", "dampen", "freeze"):
+    a, e = train(m); print(f"{m:10s} weights still flipping in the last 500 steps: {a:4.0%}   mean |error| {e:.4f}")
+```
+
+```text
+plain STE  weights still flipping in the last 500 steps:  97%   mean |error| 0.0332
+dampen     weights still flipping in the last 500 steps:   0%   mean |error| 0.0251
+freeze     weights still flipping in the last 500 steps:   1%   mean |error| 0.0323
+```
+
+Dampening adds the regulariser $\lambda\|w - \hat w\|^2$ with $\lambda$ rising during training. Freezing fixes any weight that flips more often than a threshold. If you do neither, at least re-estimate BatchNorm on representative images after the last step.
+
+## Weights as shifts: power-of-two grids
+
+{% include spec.html id="apot" %}
+
+If every weight is $\pm 2^{-k}$, a multiplication is a bit shift. Plain powers of two have a flaw: adding a bit only adds levels near zero, while the gap between ½ and 1 stays. **APoT** (Li et al., 2020) builds each level as a *sum* of two powers of two, one shift-and-add more, and fills that gap.
+
+```python
+import numpy as np
+from itertools import product
+rng = np.random.default_rng(0); w = rng.standard_normal(200_000)
+uniform = np.arange(8) / 7
+pot = np.array([0] + [2.0 ** -k for k in range(7)])                              # 4 bits with sign: 8 magnitudes
+apot = np.unique([a + b for a, b in product([0, 1, 2 ** -2, 2 ** -4], [0, 2 ** -1])]); apot = apot / apot.max()   # one term from each set
+def mse(levels):                                                                   # best clip, then nearest level
+    def e(c):
+        L = np.sort(levels) * c; a = np.abs(w); i = np.searchsorted((L[1:] + L[:-1]) / 2, a); return ((L[i] - a) ** 2).mean()
+    return min(e(c) for c in np.linspace(1, 5, 60))
+for n, L in (("uniform INT4", uniform), ("power of two", pot), ("APoT", apot)):
+    print(f"{n:13s} MSE {mse(L):.5f}   levels {np.round(np.sort(L), 3)}")
+```
+
+```text
+uniform INT4  MSE 0.01299   levels [0.    0.143 0.286 0.429 0.571 0.714 0.857 1.   ]
+power of two  MSE 0.03794   levels [0.    0.016 0.031 0.062 0.125 0.25  0.5   1.   ]
+APoT          MSE 0.01568   levels [0.    0.042 0.167 0.333 0.375 0.5   0.667 1.   ]
+```
+
+The uniform grid is hard to beat on error alone; the reason to use shifts is the hardware. On an FPGA they save DSP slices, on an ASIC they save multiplier area. FP4 (E2M1) is the industrial version: one mantissa bit makes every magnitude a power of two or 1.5 times one.
+
+## Guarantee the accumulator: A2Q
+
+{% include spec.html id="a2q" %}
+
+An INT8 × INT8 product fits in 16 bits, but a dot product adds hundreds of them, so hardware carries 32-bit accumulators. On an FPGA, or in 16-bit SIMD lanes, that accumulator costs more than the multiplier. The largest possible sum is known exactly: with unsigned $N$-bit inputs,
+
+$$\Big|\sum_i w_i x_i\Big| \le \|w\|_1\,(2^N - 1) \le 2^{P-1} - 1 .$$
+
+So a $P$-bit accumulator cannot overflow if the ℓ1 norm of each channel’s integer weights stays under a bound. **A2Q** (Colbert et al., 2023) trains with that bound built in, through a weight normalisation on the ℓ1 norm. Because ℓ1 constraints favour zeros, the weights also become sparse.
+
+```python
+import numpy as np
+rng = np.random.default_rng(0); n, N = 256, 8                       # 256 inputs per output, unsigned 8-bit activations
+w = np.round(np.clip(rng.standard_normal(n) * 40, -127, 127)).astype(int)
+worst = np.abs(w).sum() * (2 ** N - 1)
+print(f"INT8 weights, l1 = {np.abs(w).sum()}: safe accumulator = {int(np.ceil(np.log2(worst + 1))) + 1} bits")
+for P in (20, 16):
+    bound = (2 ** (P - 1) - 1) // (2 ** N - 1)
+    lo, hi = 0.0, np.abs(w).max()                                  # Euclidean projection onto the l1 ball = soft threshold
+    for _ in range(50):
+        t = (lo + hi) / 2; lo, hi = (t, hi) if np.maximum(np.abs(w) - t, 0).sum() > bound else (lo, t)
+    v = np.trunc(np.sign(w) * np.maximum(np.abs(w) - hi, 0)).astype(int)
+    x = np.where(v > 0, 255, 0); assert (v * x).sum() < 2 ** (P - 1)   # the worst input cannot overflow
+    print(f"P = {P}: l1 must be <= {bound:5d}  -> projected weights are {np.mean(v == 0):.0%} zero")
+```
+
+```text
+INT8 weights, l1 = 8359: safe accumulator = 23 bits
+P = 20: l1 must be <=  2056  -> projected weights are 63% zero
+P = 16: l1 must be <=   128  -> projected weights are 96% zero
+```
+
+The second row shows why this has to be training and not post-processing: at 16 bits almost nothing is left of the original weights.
+
+## Binary networks: one bit for everything
+
+{% include spec.html id="bnn" %}
+
+With weights and activations in {−1, +1}, a dot product of 64 values is one XNOR and one population count. **XNOR-Net** (Rastegari et al., 2016) added a real-valued scale per channel. **ReActNet** (Liu et al., 2020) added learned shifts before the sign function and distillation, and reached 69.4 % ImageNet top-1 (reported), about the level of a full-precision ResNet-18. The first and last layers stay at 8 bits.
+
+```python
+import numpy as np
+rng = np.random.default_rng(0); n = 512
+a, w = rng.standard_normal(n), rng.standard_normal(n)
+bits = lambda v: np.packbits(v > 0)                                 # +1 -> 1, -1 -> 0
+pop = np.unpackbits(~(bits(a) ^ bits(w))).sum()                     # XNOR, then count the ones
+print("popcount dot product:", 2 * int(pop) - n, "| direct:", int(np.sign(a) @ np.sign(w)))
+print(f"storage: {n * 4} bytes FP32 -> {n // 8} bytes; {n} multiply-adds -> {n // 64} XNOR + popcount on 64-bit words")
+```
+
+```text
+popcount dot product: 32 | direct: 32
+storage: 2048 bytes FP32 -> 64 bytes; 512 multiply-adds -> 8 XNOR + popcount on 64-bit words
+```
+
+Binary networks make sense on FPGAs and custom silicon, where the popcount tree is tiny. On hardware with INT8 or INT4 engines an ordinary 4-bit network is almost always the better trade.
+
 ## QAT for LLMs
 
 {% include spec.html id="llmqat" %}
@@ -245,6 +365,18 @@ print(f"exact: {w + steps * update:.2f} | round-to-nearest: {w_rtn:.2f} (every u
 exact: 11.00 | round-to-nearest: 1.00 (every update lost) | stochastic rounding: 10.98 +/- 1.54 over 200 runs
 ```
 
+## Crossing over: QAT between CNNs and LLMs
+
+| From | To | What carries over, and what does not |
+|---|---|---|
+| CNN: LSQ | LLM: scale training in EfficientQAT, LSQ in NVFP4 QAD | the same gradient. LLMs often train *only* the scales, because weights are too many |
+| CNN: BN folding, dampening | LLM | not needed: no BatchNorm, small learning rates |
+| CNN: XNOR-Net, ternary nets | LLM: BitNet b1.58 | weights stay ternary, activations go back up to 8 bits |
+| LLM: KL-only distillation (QAD) | CNN QAT | recommended. Train against the FP32 network’s softmax instead of the labels. Unlabelled images from your domain are enough |
+| LLM: self-generated data (LLM-QAT) | CNN | needs a generator or BatchNorm-matched images ([Chapter 6](06_classic_ptq.md)), because a classifier cannot sample its own inputs |
+| LLM: block-wise first, end-to-end second (EfficientQAT) | CNN | works, and it saves memory at high resolution: reconstruct blocks, then tune all scales together |
+| LLM: ParetoQ’s budget advice | CNN | same direction: 3–4 bits need a short fine-tune, 2 bits and below behave like a new training run |
+
 ## Choosing a QAT method
 
 | Situation | Method |
@@ -254,7 +386,9 @@ exact: 11.00 | round-to-nearest: 1.00 (every update lost) | stochastic rounding:
 | LLM at 2–3 bits | EfficientQAT, ParetoQ-style QAT with tens of billions of tokens |
 | Designing a new model for minimal memory | ternary from scratch (BitNet b1.58) |
 | Training cost itself | FP8 (Hopper), MXFP8/NVFP4 (Blackwell) training |
-| FPGA / arbitrary widths | Brevitas QAT with per-layer bit-widths (Chapters 5, 19) |
+| MobileNet-type CNN at 4 bits or below | LSQ plus oscillation dampening or freezing, distilled from FP32 |
+| FPGA / arbitrary widths | Brevitas QAT with per-layer bit-widths (Chapters 5, 19); A2Q for narrow accumulators, APoT for shift-add engines |
+| Extreme energy limits on custom logic | binary networks (ReActNet) |
 
 <div class="callout ponder"><span class="ct">Open question</span>
 <p>The STE is a biased gradient estimator with no convergence guarantee, yet it works remarkably well. Alternatives (smooth relaxations, mirror descent, proximal methods) rarely beat it at scale. Is the STE secretly the right thing — and if so, what is it actually optimising?</p>
@@ -268,6 +402,8 @@ exact: 11.00 | round-to-nearest: 1.00 (every update lost) | stochastic rounding:
 - LLM QAT is about data and parameters: self-generated data (LLM-QAT), block-wise then scale-only training (EfficientQAT), per-bit recipes (ParetoQ).
 - Ternary models work when trained ternary from scratch (BitNet b1.58); post-hoc ternarisation does not.
 - FP8 training is standard; FP4 training (Quartet, NVFP4) relies on Hadamard transforms, careful block scaling and stochastic rounding.
+- Low-bit depthwise QAT oscillates: dampen or freeze the weights that keep flipping.
+- For custom hardware the grid itself is a design choice: shifts (APoT), a guaranteed accumulator width (A2Q), or XNOR and popcount (binary networks).
 
 ## Check Yourself
 
@@ -281,6 +417,8 @@ exact: 11.00 | round-to-nearest: 1.00 (every update lost) | stochastic rounding:
 <p>A learning transition: at ≥ 3 bits the QAT model stays close to the pre-trained weights (compensation), while at ≤ 2 bits it learns substantially different representations (reconstruction), needing more training and a different quantizer design.</p></details>
 <details class="check"><summary>Why does stochastic rounding matter for low-precision training but not for inference?</summary>
 <p>Training accumulates many small updates; with round-to-nearest, updates smaller than half a grid step are lost every time (bias), so weights stop moving. Stochastic rounding is unbiased in expectation, so small updates accumulate correctly. Inference performs no accumulation of updates, and deterministic rounding gives lower error per value.</p></details>
+<details class="check"><summary>Why is the ℓ1 norm, not the ℓ2 norm, the right quantity to bound an accumulator?</summary>
+<p>The worst-case input sets every activation to its maximum where the weight is positive and to zero elsewhere (or the reverse). The sum is then at most the maximum activation times the sum of absolute weights, which is the ℓ1 norm. ℓ2 gives a typical size, not a guarantee.</p></details>
 
 ## References
 
@@ -301,6 +439,10 @@ exact: 11.00 | round-to-nearest: 1.00 (every update lost) | stochastic rounding:
 | DeepSeek-V3 Technical Report | DeepSeek-AI, 2024 | [arXiv:2412.19437](https://arxiv.org/abs/2412.19437) | Fine-grained FP8 training |
 | Quartet: Native FP4 Training Can Be Optimal | Castro et al., 2025 | [arXiv:2505.14669](https://arxiv.org/abs/2505.14669) | MXFP4 training |
 | torchao QAT | PyTorch | [docs](https://docs.pytorch.org/ao/stable/) | QAT API |
+| Additive Powers-of-Two Quantization | Li et al., ICLR 2020 | [arXiv:1909.13144](https://arxiv.org/abs/1909.13144) | APoT levels |
+| A2Q: Accumulator-Aware Quantization | Colbert et al., ICCV 2023 | [arXiv:2308.13504](https://arxiv.org/abs/2308.13504) | Overflow guarantee through the ℓ1 norm |
+| XNOR-Net | Rastegari et al., ECCV 2016 | [arXiv:1603.05279](https://arxiv.org/abs/1603.05279) | Binary weights and activations |
+| ReActNet | Liu et al., ECCV 2020 | [arXiv:2003.03488](https://arxiv.org/abs/2003.03488) | Learned shifts, 69.4 % top-1 |
 
 ---
 

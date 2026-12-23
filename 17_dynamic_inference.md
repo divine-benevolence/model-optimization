@@ -1,7 +1,7 @@
 ---
 title: "Dynamic Inference"
 description: "Spending compute per input instead of per model: early exit and dynamic depth (BranchyNet, CALM, LayerSkip, Mixture-of-Depths), token pruning and merging for vision transformers (ToMe, EViT, DynamicViT), speculative decoding (EAGLE-3, Medusa, MTP) with its acceptance arithmetic, and KV-cache eviction (StreamingLLM, H2O, SnapKV)."
-techniques: [earlyexit, tome, specdec, kvevict]
+techniques: [earlyexit, tome, specdec, kvevict, featcache]
 related:
   - { id: langmod-spec, why: "Decoding strategies and speculative decoding in depth." }
   - { id: langmod-kv, why: "KV-cache eviction and compression for long contexts." }
@@ -179,6 +179,8 @@ acceptance 0.90 | k=2: 2.71 tok, 2.46x | k=4: 4.10 tok, 3.41x | k=8: 6.13 tok, 4
 
 The acceptance rate per token is $1 - \mathrm{TV}(p, q)$, so the whole game is a **drafter that agrees with the target**. Separate small models (same tokenizer) were the first drafters; **Medusa** (2024) added extra decoding heads to the target with tree-structured verification; **EAGLE** drafts at the *feature* level from the target’s own hidden states, and **EAGLE-3** (2025) drops the feature-prediction constraint and fuses low-, mid- and high-level features with “training-time test”, reporting up to 6.5× speed-up; **EAGLE 3.1** (2026) refined it jointly with vLLM. DeepSeek-V3’s **multi-token prediction** heads serve as built-in drafters. By 2026 EAGLE-3-style drafters ship in vLLM, SGLang and TensorRT-LLM, and tools such as SpecForge and ModelOpt train them for new models.
 
+**2026: draft a whole block at once.** EAGLE drafters are still autoregressive, so a longer draft costs more passes. **DFlash** (ICML 2026) uses a small *block diffusion* model that fills in all draft tokens in one pass, conditioned on the target’s hidden states. The authors report over 6× against plain decoding and up to 2.5× over EAGLE-3. NVIDIA reports a smaller advantage, about 1.5× over EAGLE-3 at high interactivity on Blackwell, and lists support in vLLM, SGLang and TensorRT-LLM. The output is still exactly the target’s. Measure on your own prompts: acceptance varies a lot between code, math and chat.
+
 <div class="callout stack"><span class="ct">Stacks with quantization</span>
 <p>Speculative decoding multiplies with every quantization in this atlas: the target is cheaper per pass and the drafter is cheaper still. Train (or fine-tune) the drafter against the <em>quantized</em> target — acceptance depends on agreement with the model you serve — and quantize the drafter too; it is entirely memory-bound. Gains shrink at large batch, where the target is already compute-bound.</p>
 </div>
@@ -223,6 +225,49 @@ Eviction composes with KV quantization (Chapter 8: fewer tokens × fewer bits) a
 <p>Speculative decoding is exact; early exit, token merging and KV eviction are approximations. Could the verify-then-accept trick be extended to them — cheap approximate computation, verified in parallel by the full model, with an exactness guarantee?</p>
 </div>
 
+## Feature caching in diffusion models
+
+{% include spec.html id="featcache" %}
+
+A sampler runs the same network 30 to 50 times on a slowly changing input. Between neighbouring steps the deep, coarse features hardly change. **DeepCache** (Ma et al., 2024) uses the U-Net’s skip connections: recompute only the shallow layers and reuse the deep branch from an earlier step. **TeaCache** (Liu et al., 2024) works for diffusion transformers. It estimates from the timestep embedding how much the output will change, adds these estimates up, and recomputes only when the sum passes a threshold.
+
+```python
+import numpy as np
+rng = np.random.default_rng(0); T, d = 50, 256
+A, B = rng.standard_normal((d, d)) / np.sqrt(d), rng.standard_normal((d, d)) / np.sqrt(d)
+t = np.linspace(0, 1, T); path = np.outer(np.cos(1.5 * t ** 2), rng.standard_normal(d)) + np.outer(np.sin(1.5 * t ** 2), rng.standard_normal(d))
+deep = lambda x: np.tanh(B @ np.tanh(A @ x) * 2)                      # the expensive part
+full = np.array([deep(x) for x in path]); rel = lambda o: np.linalg.norm(o - full) / np.linalg.norm(full)
+def every(k): return np.array([full[i - i % k] for i in range(T)]), int(np.ceil(T / k))
+def threshold(th):
+    out, acc, ref, n = [], np.inf, None, 0
+    for i in range(T):
+        if i: acc += np.linalg.norm(path[i] - path[i - 1]) / np.linalg.norm(path[i - 1])   # cheap estimate from the input alone
+        if acc > th: ref, acc, n = full[i], 0.0, n + 1
+        out.append(ref)
+    return np.array(out), n
+for name, (o, n) in (("every 3rd step", every(3)), ("change threshold", threshold(.09))):
+    print(f"{name:17s} deep evaluations {n}/{T}  feature error {rel(o):.3f}")
+```
+
+```text
+every 3rd step    deep evaluations 17/50  feature error 0.057
+change threshold  deep evaluations 16/50  feature error 0.049
+```
+
+The input drifts slowly at first and faster later. A fixed interval wastes work early and falls behind late; the threshold spends its evaluations where change happens. Reported speed-ups are about 2× for long samplers without retraining. Caching competes with step distillation ([Chapter 11](11_distillation.md)): with only four steps left there is nothing similar enough to reuse.
+
+## Crossing over: the same four ideas in vision and language
+
+| Idea | In CNNs and vision | In LLMs |
+|---|---|---|
+| Stop early when sure | BranchyNet (2016), MSDNet: a classifier after each stage | LayerSkip, CALM: exit per token. LayerSkip then *verifies* with the full model, so the output is preserved |
+| Drop or merge inputs | ToMe for ViTs; region skipping for CNNs | visual-token pruning in vision-language models; prompt compression |
+| Reuse the past | DeepCache; feature propagation between video frames | KV cache, prefix caching |
+| Guess, then check | a small detector proposes and a large one runs only on uncertain frames | speculative decoding |
+
+The most useful transfer is the last row. A *cascade* in vision accepts the small model’s answer when it is confident, which can change results. Speculative decoding checks every guess and changes nothing. Where wrong answers are expensive, design the cascade like speculation: always verify, and make verification cheap by batching it.
+
 ## Key Takeaways
 
 - Dynamic inference adapts compute per input; irregularity is its cost on batched and compiled systems.
@@ -230,6 +275,7 @@ Eviction composes with KV quantization (Chapter 8: fewer tokens × fewer bits) a
 - ToMe merges similar tokens training-free and roughly halves ViT cost; attention cost falls quadratically with tokens.
 - Speculative decoding is lossless: acceptance per token is 1 − TV(p, q), and expected tokens per pass is (1 − αᵏ⁺¹)/(1 − α).
 - KV eviction must keep attention sinks; heavy hitters and observation windows keep what attention uses.
+- Diffusion features change slowly between steps: reuse the deep ones, and refresh on estimated change rather than on a fixed interval.
 
 ## Check Yourself
 
@@ -264,6 +310,10 @@ Eviction composes with KV quantization (Chapter 8: fewer tokens × fewer bits) a
 | Efficient Streaming Language Models with Attention Sinks | Xiao et al., ICLR 2024 | [arXiv:2309.17453](https://arxiv.org/abs/2309.17453) | Attention sinks |
 | H2O: Heavy-Hitter Oracle | Zhang et al., NeurIPS 2023 | [arXiv:2306.14048](https://arxiv.org/abs/2306.14048) | Heavy-hitter eviction |
 | SnapKV | Li et al., NeurIPS 2024 | [arXiv:2404.14469](https://arxiv.org/abs/2404.14469) | Observation-window selection |
+| DeepCache | Ma et al., CVPR 2024 | [arXiv:2312.00858](https://arxiv.org/abs/2312.00858) | Reusing deep U-Net features |
+| TeaCache | Liu et al., 2024 | [arXiv:2411.19108](https://arxiv.org/abs/2411.19108) | Timestep-aware caching for DiTs |
+| DFlash: Block Diffusion for Flash Speculative Decoding | ICML 2026 | [arXiv:2602.06036](https://arxiv.org/abs/2602.06036) | Drafting a block in one pass |
+| Boost Inference Performance up to 15x on Blackwell using DFlash | NVIDIA, 2026 | [blog](https://developer.nvidia.com/blog/boost-inference-performance-up-to-15x-on-nvidia-blackwell-using-dflash-speculative-decoding/) | Vendor measurements, engine support |
 
 ---
 

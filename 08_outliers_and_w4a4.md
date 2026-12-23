@@ -179,7 +179,8 @@ Rotations spread outliers out; block-scaled formats **contain** them. With NVFP4
 
 - **Plain PTQ goes much further.** Weights and activations of every linear layer in NVFP4, with MSE-searched block scales (Chapter 4), loses roughly a point or two on most LLMs — usable as is for many deployments, and the starting point for QAD (Chapter 11) when it is not.
 - **Rotations help less, and can hurt.** On NVFP4 the gain from a Hadamard rotation is much smaller than on INT4. On MXFP4 global rotations were reported to *collapse* accuracy, because spreading energy across a whole vector destroys the locality the power-of-two block scale relies on; rotating within each 32-element block fixes it (Block Rotation, 2025). A 2026 survey calls this “the great inversion”: on block-scaled formats, transforms must be designed *with* the format.
-- **New FP4-specific methods** target the block scales directly — joint optimisation of smoothing and block scales (OSFP4), residual channels that compensate block outliers within standard W4A4 kernels (ARCQuant), remapping FP4’s redundant negative zero to a useful value (RaZeR).
+- **Choose the scales, not just the codes.** Taking each block’s maximum as its scale is the weakest option. *Four Over Six* tries two candidate scales per block. *SOAR* derives the global and block scales together in closed form, then searches the scale used for quantizing separately from the stored FP8 scale used for reading back. Both keep standard NVFP4 kernels, so they cost nothing at run time.
+- **Other FP4-specific methods** — joint optimisation of smoothing and block scales (OSFP4), residual channels that compensate block outliers within standard W4A4 kernels (ARCQuant), remapping FP4’s redundant negative zero to a useful value (RaZeR).
 
 ```python
 import numpy as np, ml_dtypes as md
@@ -231,6 +232,7 @@ At long context and large batch the KV cache, not the weights, fills GPU memory 
 
 - **FP8 KV** (per-tensor or per-head scales) is close to free and is enabled by default in many deployments.
 - **Keys and values differ.** Keys have *channel* outliers (some head dimensions are consistently large, partly from RoPE); values do not. **KIVI** (Liu et al., 2024) quantizes keys **per channel** and values **per token** to 2 bits, keeping the most recent tokens in full precision until a group fills; **KVQuant** (Hooper et al., 2024) adds pre-RoPE key quantization, non-uniform levels and dense-and-sparse outliers to reach 10-million-token contexts.
+- **Rotate, then quantize below 4 bits.** **TurboQuant** (ICLR 2026) applies a random rotation to each vector, after which a fixed scalar quantizer is close to optimal without any calibration data; about 3 to 3.5 bits per value are reported usable. Support is reaching serving engines. FP8 KV remains the safe default.
 - **NVFP4 KV** on Blackwell halves FP8’s footprint again — roughly doubling the context or batch that fits — with under 1 % accuracy loss reported by NVIDIA on several benchmarks; current kernels dequantize it to FP8 before the attention math.
 - **Rotations** (QuaRot’s per-head Hadamard, QServe’s SmoothAttention) flatten keys so per-token 4-bit works.
 
@@ -268,6 +270,29 @@ for bits in (4, 2):
 <p>Massive activations are not noise — models use them as attention sinks and biases. Every method here works around them. Would a model trained with an explicit, separate sink mechanism (and no massive activations) quantize to 4 bits with plain round-to-nearest?</p>
 </div>
 
+## Crossing over: these methods on CNNs and ViTs
+
+The methods of this chapter were designed for a specific illness: a few activation channels that are tens of times larger than the rest. Before borrowing one, check whether your network has it.
+
+- **CNNs mostly do not.** BatchNorm fixes the variance of every channel and ReLU removes one side, so activation channels stay within a small factor of each other. The CNN problem sits in the *weights* of depthwise layers ([Chapter 6](06_classic_ptq.md)).
+- **Vision transformers do.** They have LayerNorm, attention and residual streams, and they develop outlier channels like an LLM.
+- **Modern CNNs sit in between.** ConvNeXt has LayerNorm and GELU. Treat it as a ViT when you choose a quantizer.
+
+We quantized the activations of two CNNs to 4 bits in four ways. The weights are at 8 bits or untouched, so this isolates the activation side.
+
+{% include xres.html rows="a4-static,a4-smoothquant,a4-hadamard,a4-nvfp4-style" cap="Four-bit activations on CNNs" %}
+
+| Method | Designed for | On CNNs | On ViTs |
+|---|---|---|---|
+| SmoothQuant | W8A8 | little to move at INT8. Cross-layer equalization covers the need | useful at W8A8. At W4A4 it trailed Hadamard rotations by 4 to 23 points on seven models (reported, 2026) |
+| Hadamard rotation (QuaRot) | W4A4 | destroys the one-sidedness of ReLU: outputs become signed, so an unsigned grid can no longer be used. Rotate back before every BatchNorm and nonlinearity | the strongest INT4 option in recent work |
+| Learned rotation (SpinQuant) | W4A4 | same objection | possible, more work |
+| Block-scaled FP4 (NVFP4) | W4A4 | works by containment. Needs a matrix-multiply engine that supports it, so pointwise layers fit and depthwise ones do not | good fit on Blackwell |
+| Per-token dynamic scale | A8, A4 | the counterpart is a per-image scale; most NPUs do not allow it | natural |
+| KV-cache quantization | K8 to K2 | nothing to cache. The nearest relative is quantized state in streaming audio CNNs | only in vision-language decoders |
+
+**The direction back.** Two CNN habits help LLM work on fixed-function hardware. First, a *static* activation range per tensor is what an NPU needs, and decades of CNN calibration (percentile, MSE, moving average) apply once a rotation has removed the outliers. Second, unsigned grids: any activation after a ReLU or squared-ReLU has only one sign, and using a signed grid for it wastes one bit.
+
 ## Key Takeaways
 
 - Activation outliers sit on input channels, which a GEMM contracts over — so per-channel activation scales are impossible.
@@ -276,6 +301,7 @@ for bits in (4, 2):
 - OmniQuant, SpinQuant, DuQuant/FlatQuant/OSTQuant learn clipping and transforms; QuaRot rotates with Hadamards using computational invariance.
 - Block-scaled FP4 contains outliers within 16/32-value blocks; on NVFP4, rotations matter much less, and on MXFP4 only block-wise rotations are safe.
 - KV caches: FP8 is near-free; keys want per-channel (or rotated) quantization, values per-token.
+- Check for outlier channels before borrowing an outlier method. ViTs and ConvNeXt have them; BatchNorm CNNs mostly do not.
 
 ## Check Yourself
 
@@ -317,6 +343,10 @@ for bits in (4, 2):
 | KIVI | Liu et al., ICML 2024 | [arXiv:2402.02750](https://arxiv.org/abs/2402.02750) | Per-channel keys, per-token values |
 | KVQuant | Hooper et al., NeurIPS 2024 | [arXiv:2401.18079](https://arxiv.org/abs/2401.18079) | Pre-RoPE keys, non-uniform KV |
 | Optimizing Inference for Long Context and Large Batch Sizes with NVFP4 KV Cache | NVIDIA, 2025 | [developer.nvidia.com](https://developer.nvidia.com/blog/optimizing-inference-for-long-context-and-large-batch-sizes-with-nvfp4-kv-cache/) | NVFP4 KV accuracy and capacity |
+| Localizing and Fixing the Instability of Hadamard Rotations on 4-bit Vision Transformers | 2026 | [arXiv:2611.37100](https://arxiv.org/abs/2611.37100) | SmoothQuant against rotations on ViTs at W4A4 |
+| Four Over Six | 2025 | [arXiv:2512.02010](https://arxiv.org/abs/2512.02010) | Two candidate block scales |
+| SOAR | 2026 | [arXiv:2605.12245](https://arxiv.org/abs/2605.12245) | Joint scale optimisation for NVFP4 |
+| TurboQuant | ICLR 2026 | [arXiv:2504.19874](https://arxiv.org/abs/2504.19874) | Rotation-based online vector quantization |
 
 ---
 

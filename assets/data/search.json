@@ -26,7 +26,7 @@ permalink: /assets/data/search.json
   {%- endif -%}
 {%- endif -%}{%- endfor -%}
 {%- for t in site.data.techniques -%}
-,{"kind":"tech","t":{{ t.name | jsonify }},"n":{{ t.sym | jsonify }},"u":{{ "/" | append: t.ch | append: ".html#t-" | append: t.id | jsonify }},"s":{{ t.what | truncate: 110 | jsonify }},"k":{{ t.id | append: " " | append: t.fam | append: " " | append: t.data | append: " " | append: t.models | join: " " | append: " " | append: t.targets | join: " " | append: " " | append: t.tools | join: " " | jsonify }}}
+,{"kind":"tech","t":{{ t.name | jsonify }},"n":{{ t.sym | jsonify }},"u":{{ "/" | append: t.ch | append: ".html#t-" | append: t.id | jsonify }},"s":{{ t.what | truncate: 110 | jsonify }},"k":{{ t.id | append: " " | append: t.design | append: " " | append: t.dt | append: " " | append: t.fam | append: " " | append: t.data | append: " " | append: t.models | join: " " | append: " " | append: t.targets | join: " " | append: " " | append: t.tools | join: " " | jsonify }}}
 {%- endfor -%}
 {%- for lab in site.data.labs -%}
 ,{"kind":"lab","t":{{ lab.title | jsonify }},"n":"lab","u":{{ "/" | append: lab.ch | append: ".html#lab-" | append: lab.name | jsonify }},"s":{{ lab.desc | jsonify }},"k":{{ lab.name | append: " lab interactive" | jsonify }}}

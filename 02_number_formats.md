@@ -174,8 +174,8 @@ Student-t(3)  NVFP4 20.88 dB | MXFP4 16.55 dB | INT4 g16 18.85 dB | INT4 g128 13
 
 Three lessons hide in those numbers. **Block size matters most**: INT4 with a scale per 16 values is 3–6 dB (half to a whole bit) better than INT4 per 128. **The element grid should match the distribution**: on Gaussian blocks a uniform INT4 grid is slightly *better* than E2M1, but on heavy-tailed data E2M1’s geometric spacing wins by about 2 dB — and real activations are heavy-tailed. **The scale’s precision matters**: NVFP4’s FP8 scale beats MXFP4’s power-of-two scale by 1.7 dB on Gaussian data and 4.3 dB on heavy tails. (The INT4 g16 column cheats slightly: its scale is full precision, which would cost 5 bits per value with an FP16 scale against NVFP4’s 4.5.) That combination — small blocks, a float element for heavy tails, a fine scale — is why NVFP4 became the default 4-bit format on Blackwell even though MXFP4 is the open standard.
 
-<div class="callout hw"><span class="ct">Hardware, November 2026</span>
-<p>FP4 matrix math (NVFP4 and MXFP4) is native on NVIDIA Blackwell (B200, B300, GB200/GB300, RTX 50-series) and MXFP4/MXFP6 on AMD MI350/MI355X. Hopper (H100/H200) has FP8 but no FP4 or INT4 tensor cores — 4-bit weights there are dequantized to FP8/BF16 in the kernel and save memory, not math.</p>
+<div class="callout hw"><span class="ct">Hardware, December 2026</span>
+<p>FP4 matrix math (NVFP4 and MXFP4) is native on NVIDIA Blackwell (B200, B300, GB200/GB300, RTX 50-series) and MXFP4/MXFP6 on AMD MI350/MI355X. NVIDIA’s next generation, Rubin, stays with NVFP4 as its inference format: 50 PFLOPS per GPU and 288 GB of HBM4 at 22 TB/s in NVIDIA’s specifications, with partner systems announced for the second half of 2026. Hopper (H100/H200) has FP8 but no FP4 or INT4 tensor cores — 4-bit weights there are dequantized to FP8/BF16 in the kernel and save memory, not math.</p>
 </div>
 
 ## Block floating point
@@ -232,7 +232,7 @@ Store $\log_2|x|$ (plus a sign). Multiplication becomes **addition of logs**, an
 
 ## Choosing a format
 
-| Format | Bits/value | Range (max) | Relative precision | Where it shines (Nov 2026) |
+| Format | Bits/value | Range (max) | Relative precision | Where it shines (Dec 2026) |
 |---|---|---|---|---|
 | BF16 | 16 | 3.4e38 | 2⁻⁸ | Training; the reference |
 | FP8 E4M3 | 8 | 448 | 2⁻⁴ | W8A8 inference on Hopper+; KV cache |
@@ -288,6 +288,7 @@ Store $\log_2|x|$ (plus a sign). Multiplication becomes **addition of logs**, an
 | Convolutional Neural Networks using Logarithmic Data Representation | Miyashita et al., 2016 | [arXiv:1603.01025](https://arxiv.org/abs/1603.01025) | Log quantization |
 | A2Q: Accumulator-Aware Quantization | Colbert et al., 2023 | [arXiv:2308.13504](https://arxiv.org/abs/2308.13504) | Accumulator bit-width constraint |
 | ml_dtypes | Google / JAX, 2026 | [github](https://github.com/jax-ml/ml_dtypes) | Low-precision NumPy dtypes used in the code |
+| Vera Rubin NVL72 | NVIDIA, 2026 | [nvidia.com](https://www.nvidia.com/en-us/data-center/vera-rubin-nvl72/) | Rubin NVFP4 figures |
 
 ---
 

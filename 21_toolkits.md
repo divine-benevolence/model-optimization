@@ -14,13 +14,13 @@ related:
 
 > **The one-sentence version:** Pick the toolkit that belongs to your *deployment target* — its exporter is the part you cannot replace — run the cheapest safe step first, measure, and escalate only where the measurements say you must.
 
-APIs in this chapter reflect the toolkits as of November 2026 and change often; snippets marked `no-run` need a GPU, a model download or a vendor SDK and show the shape of each API rather than a pinned version. Check each project’s documentation for the release you install.
+APIs in this chapter reflect the toolkits as of December 2026 and change often; snippets marked `no-run` need a GPU, a model download or a vendor SDK and show the shape of each API rather than a pinned version. Check each project’s documentation for the release you install.
 
 ## The toolkit map
 
 | Toolkit | From | Strongest at | Typical output | Targets |
 |---|---|---|---|---|
-| **Model Optimizer (ModelOpt)** | NVIDIA | FP8 / NVFP4 / INT4-AWQ PTQ, AutoQuantize, QAT & QAD, 2:4 sparsity, Minitron pruning, distillation, EAGLE drafter training | HF checkpoints for TensorRT-LLM, vLLM, SGLang | NVIDIA GPUs |
+| **Model Optimizer (ModelOpt)** | NVIDIA | FP8 / NVFP4 / INT4-AWQ PTQ, AutoQuantize, QAT & QAD, 2:4 sparsity, Minitron pruning, distillation, EAGLE drafter training, ONNX Autotune (keeps a Q/DQ pair only where TensorRT measures faster) | HF checkpoints for TensorRT-LLM, vLLM, SGLang | NVIDIA GPUs |
 | **TensorRT / TensorRT-LLM** | NVIDIA | engine build, fused kernels, in-flight batching, speculative decoding | engines / served endpoints | NVIDIA GPUs |
 | **llm-compressor** | vLLM project | GPTQ, AWQ, SmoothQuant, SparseGPT, FP8, NVFP4/MXFP4 recipes in one `oneshot` call | `compressed-tensors` checkpoints | vLLM (NVIDIA, AMD, …) |
 | **torchao** | PyTorch | INT4/INT8 weight-only, float8 training and inference, MX formats, QAT, sparsity | quantized `nn.Module`s, HF / vLLM / ExecuTorch | GPUs, CPUs, mobile |
@@ -29,6 +29,8 @@ APIs in this chapter reflect the toolkits as of November 2026 and change often; 
 | **NNCF / OpenVINO · Neural Compressor** | Intel | accuracy-aware PTQ, INT4/INT8 LLM weight compression, QAT, pruning | OpenVINO IR | Intel CPU/GPU/NPU |
 | **Quark** | AMD | FP8, MXFP4/MXFP6, INT8, mixed precision | quantized checkpoints, ONNX | AMD Instinct, Ryzen AI |
 | **AIMET** | Qualcomm | CLE, bias correction, AdaRound, Sequential MSE, AdaScale, QAT, AMP | encodings + ONNX / QNN | Snapdragon NPU/DSP |
+| **Model Compression Toolkit (MCT)** | Sony | gradient-based PTQ (its “GPTQ”, see [Chapter 23](23_cross_over.md)), mixed precision, structured pruning, data generation | quantized PyTorch / Keras models, IMX500 export | edge vision sensors |
+| **Torch-Pruning** | community | DepGraph structural pruning of CNNs, ViTs and LLMs | smaller dense PyTorch models | everything |
 | **coremltools** | Apple | palettization, linear quantization, pruning | Core ML packages | Apple Neural Engine, GPU, CPU |
 | **ExecuTorch · LiteRT (TFLite)** | Meta / PyTorch · Google | on-device runtimes with XNNPACK, Core ML, QNN, Vulkan delegates | `.pte` · `.tflite` | phones, MCUs, edge |
 | **ONNX Runtime quantization** | Microsoft | static/dynamic QDQ INT8, 4-bit weight-only matmuls | QDQ ONNX | CPUs, GPUs, NPUs via EPs |

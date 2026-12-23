@@ -1,10 +1,10 @@
 title: "Model Optimization — The Field Atlas"
 short_title: "Model Optimization"
-description: "99 techniques for making neural networks smaller, faster and cheaper — number formats, calibration, PTQ, QAT, distillation, sparsity, pruning, low-rank, compact architectures, compilers and hardware — each explained, drawn as pseudocode, coded, and placed in a stack. Edition of November 2026."
+description: "120 techniques for making neural networks smaller, faster and cheaper — number formats, calibration, PTQ, QAT, distillation, sparsity, pruning, low-rank, compact architectures, compilers and hardware — each explained with the datatype it was designed for, coded, and placed in a stack. Edition of December 2026."
 baseurl: "/model-optimization"
 url: "https://divine-benevolence.github.io"
-updated: "November 2026"
-edition: "November 2026"
+updated: "December 2026"
+edition: "December 2026"
 
 markdown: kramdown
 highlighter: rouge
@@ -48,6 +48,7 @@ exclude:
 # hex address and an 8-bit field); `k` is the short label used in the navigator.
 navigation:
   - { title: "Home", url: "/", n: "00" }
+  - { title: "The Big Picture", url: "/big_picture", n: "✦" }
   - { title: "I · Foundations", url: "" }
   - { title: "The Optimization Landscape", url: "/01_landscape", n: "01" }
   - { title: "Number Formats", url: "/02_number_formats", n: "02" }
@@ -77,9 +78,13 @@ navigation:
   - { title: "Stacking Techniques", url: "/20_stacking", n: "20" }
   - { title: "Toolkits & Workflows", url: "/21_toolkits", n: "21" }
   - { title: "Evaluating & Debugging", url: "/22_evaluation_debugging", n: "22" }
+  - { title: "VIII · Crossing Over", url: "" }
+  - { title: "LLM Methods on CNNs and Back", url: "/23_cross_over", n: "23" }
+  - { title: "The CNN Playbook", url: "/24_cnn_playbook", n: "24" }
   - { title: "Instruments", url: "" }
-  - { title: "The Table of 99 Techniques", url: "/atlas", n: "T" }
+  - { title: "The Table of Techniques", url: "/atlas", n: "T" }
   - { title: "Technique Finder", url: "/finder", n: "F" }
+  - { title: "The Datatype Map", url: "/datatypes", n: "D" }
   - { title: "The Bench (labs)", url: "/labs", n: "L" }
   - { title: "Glossary", url: "/glossary", n: "G" }
 
