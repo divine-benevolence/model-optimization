@@ -791,7 +791,7 @@
       out += T(0, 22, 'NPU') + T(0, 34, 'overlay');
       for (var f = 0; f < frames; f++) { var t = f * s.npu.latency; s.npu.layers.forEach(function (l, i) { out += R(X(t), 12, Math.max(0.6, X(t + l.t) - X(t)), 26, cols[i % cols.length], { op: l.bound === 'memory' ? 0.35 : 0.85 }); t += l.t; }); out += T(X(f * s.npu.latency) + 2, 50, 'frame ' + (f + 1)); }
       if (s.df.fits) {
-        out += T(0, 86, 'dataflow') + T(0, 98, 'stages');
+        out += T(70, 58, 'dataflow stages');
         s.df.layers.forEach(function (l, i) {
           var y = 64 + i * 19, start = l.start;
           for (var f2 = 0; f2 < frames; f2++) out += R(X(start + f2 * s.df.ii), y, Math.max(0.6, X(l.t) - X(0)), 15, cols[i % cols.length], { op: 0.85, rx: 1 });
@@ -826,6 +826,7 @@
     rg.addEventListener('input', draw); draw();
   }
 
+  if (root.MOLabsExtra) for (var xk in root.MOLabsExtra) LABS[xk] = root.MOLabsExtra[xk];
   root.MOLabs = LABS;
   function mount() {
     Array.prototype.forEach.call(doc.querySelectorAll('.lab[data-lab]'), function (host) {

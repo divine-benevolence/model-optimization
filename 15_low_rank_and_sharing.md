@@ -77,6 +77,8 @@ Even with whitening, LLM factorisation alone buys modest compression (10–30 % 
 </div>
 </figure>
 
+<div class="lab" data-lab="svd" id="lab-svd"><noscript>Interactive lab: Rebuild a face, a tablecloth and noise from a few singular vectors, and see when factors stop saving space.</noscript></div>
+
 ## Tucker and CP decomposition of convolutions
 
 {% include spec.html id="tensordec" %}

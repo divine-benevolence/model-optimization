@@ -1,0 +1,17 @@
+{%- comment -%} Search and link previews: canonical address, preview card, citation details. The picture is assets/social.png. {%- endcomment -%}
+{%- capture seo_t -%}{%- if page.url == '/' or page.url == '/index.html' -%}{{ site.title }}{%- else -%}{{ page.title | default: site.title }}{%- endif -%}{%- endcapture -%}{%- assign seo_t = seo_t | strip_html | strip_newlines | escape_once -%}
+{%- capture seo_d -%}{%- if page.description or page.dek -%}{{ page.description | default: page.dek }}{%- elsif page.url == '/' or page.url == '/index.html' or page.title == nil -%}{{ site.description }}{%- else -%}{{ page.title }}. From {{ site.title }}: {{ site.description | strip_newlines | truncate: 180 }}{%- endif -%}{%- endcapture -%}{%- assign seo_d = seo_d | strip_html | strip_newlines | escape_once -%}
+{%- assign seo_u = page.url | remove: 'index.html' | absolute_url -%}
+  <link rel="canonical" href="{{ seo_u }}">
+  <meta property="og:type" content="article">
+  <meta property="og:url" content="{{ seo_u }}">
+  <meta property="og:site_name" content="{{ site.title | strip_html | escape_once }}">
+  <meta property="og:image" content="{{ '/assets/social.png' | absolute_url }}">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="author" content="Karamjot Singh">
+  <meta name="citation_title" content="{{ seo_t }}">
+  <meta name="citation_author" content="Singh, Karamjot">
+  <meta name="citation_online_date" content="{{ site.time | date: '%Y/%m/%d' }}">
+  <meta name="citation_public_url" content="{{ seo_u }}">

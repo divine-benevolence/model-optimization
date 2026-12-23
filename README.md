@@ -20,7 +20,7 @@ website: https://divine-benevolence.github.io/model-optimization/
 <div class="hh-stat"><b>{{ site.data.techniques | size }}</b><span>techniques</span></div>
 <div class="hh-stat"><b>24</b><span>chapters</span></div>
 <div class="hh-stat"><b>{{ site.data.recipes | size }}</b><span>ordered recipes</span></div>
-<div class="hh-stat"><b>11</b><span>live labs</span></div>
+<div class="hh-stat"><b>{{ site.data.labs | size }}</b><span>live labs</span></div>
 </div>
 </div>
 <div class="hero-q" id="heroQ">
@@ -58,8 +58,8 @@ website: https://divine-benevolence.github.io/model-optimization/
 {%- for item in site.navigation -%}
 {%- if item.url == "" -%}
 {%- if open %}</ol></div>{% endif -%}{%- assign open = true %}
-<div class="cpart"><div class="cpart-h"><b>{{ item.title | split: " · " | first }}</b><span>{{ item.title | split: " · " | last }}</span></div><ol>
-{%- elsif item.url != "/" -%}
+<div class="cpart"><div class="cpart-h">{% if item.title contains " · " %}<b>{{ item.title | split: " · " | first }}</b>{% endif %}<span>{{ item.title | split: " · " | last }}</span></div><ol>
+{%- elsif open and item.url != "/" -%}
 {%- assign inum = item.n | plus: 0 -%}
 <li><a href="{{ item.url | relative_url }}" data-path="{{ item.url }}"><span class="rf-addr">{% if inum > 0 %}{% assign hi = inum | divided_by: 16 %}{% assign lo = inum | modulo: 16 %}{{ hexd | slice: hi }}{{ hexd | slice: lo }}{% else %}{{ item.n }}{% endif %}</span><span class="ct-t">{{ item.title }}</span>{% if inum > 0 %}<span class="rf-meter" aria-hidden="true"><i></i><i></i><i></i><i></i></span>{% endif %}</a></li>
 {%- endif -%}

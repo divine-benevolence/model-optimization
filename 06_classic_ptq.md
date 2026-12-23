@@ -21,6 +21,8 @@ Depthwise-separable networks (MobileNetV2, EfficientNet) have convolutions whose
 
 <aside class="side"><span class="sk">diagnose first</span>Plot the per-output-channel min/max of every folded weight. A spread above ~10× between channels is the signature of a layer that needs CLE (or per-channel scales).</aside>
 
+<div class="lab" data-lab="cle" id="lab-cle"><noscript>Interactive lab: Cross-layer equalization on eight uneven channels: watch the weakest channel win back its steps of the INT8 grid.</noscript></div>
+
 ## Cross-layer equalization
 
 {% include spec.html id="cle" %}

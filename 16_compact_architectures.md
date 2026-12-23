@@ -68,6 +68,8 @@ The deployed RepVGG is a VGG-style stack of 3×3 convs and ReLUs — the shape t
 <p>Fusing three branches with different BN statistics produces kernels and activations with much wider, outlier-prone ranges than any branch had. RepVGG-style models were reported to lose a large amount of accuracy under standard INT8 PTQ. QARepVGG (Chu et al., 2022) fixes the training-time structure (removing the BN on the identity branch, adding a post-sum BN, among others) so the fused model quantizes well; otherwise, use CLE (Chapter 6) and QAT on the fused graph.</p>
 </div>
 
+<div class="lab" data-lab="rep" id="lab-rep"><noscript>Interactive lab: A 3 × 3 branch, a 1 × 1 branch and a skip, added up into one kernel that gives the same answer.</noscript></div>
+
 ### Reparameterize so that it still quantizes: QARepVGG
 
 {% include spec.html id="qarep" %}

@@ -135,6 +135,8 @@ Upper bounds, not predictions — kernels reach 60–85 % of bandwidth, the KV c
 <p>Stacks are designed greedily, one stage at a time, each step tuned with the previous ones fixed. Joint optimization — pruning masks, bit allocations and distillation trained together against one objective — is known to do better in small settings. What would it take to make joint compression the default at LLM scale?</p>
 </div>
 
+<div class="lab" data-lab="gain" id="lab-gain"><noscript>Interactive lab: Pruning, fewer bits and a drafter act on different costs. Change each and see the product.</noscript></div>
+
 ## Key Takeaways
 
 - Order matters because criteria must see the right tensors, compensation must come last, and recovery must target the final model.

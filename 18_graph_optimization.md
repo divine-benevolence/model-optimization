@@ -273,6 +273,8 @@ one buffer per tensor: 3000 KB | greedy arena: 1400 KB | lower bound (peak live)
 
 Beyond planning, the execution order itself can be changed to reduce the peak (re-ordering branches), and for microcontrollers **patch-based inference** (MCUNetV2) runs the memory-heavy early layers patch by patch so the largest activation never exists in full.
 
+<div class="lab" data-lab="arena" id="lab-arena"><noscript>Interactive lab: Ten buffers with their lifetimes: place them one by one, in order, or largest first, and compare the arena.</noscript></div>
+
 ### Patch-based inference: when the first layers do not fit
 
 {% include spec.html id="patchinf" %}

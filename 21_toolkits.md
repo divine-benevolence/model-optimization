@@ -184,6 +184,8 @@ export_qonnx(net, input_t=torch.randn(1, 3, 32, 32), export_path="net.qonnx")   
 <p>Every vendor ships its own quantizer because every vendor’s exporter encodes its own kernels’ assumptions. Formats like MX and compressed-tensors are attempts at a shared contract. Will optimization methods converge on a few portable formats, or will the format remain the hardware vendor’s moat?</p>
 </div>
 
+<div class="lab" data-lab="plug" id="lab-plug"><noscript>Interactive lab: Choose where the model will run and a toolkit; see whether they share a file format, and what to use if not.</noscript></div>
+
 ## Key Takeaways
 
 - The deployment target’s exporter decides the toolkit; research methods matter once they reach it.

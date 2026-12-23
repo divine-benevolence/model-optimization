@@ -177,6 +177,8 @@ freeze     weights still flipping in the last 500 steps:   1%   mean |error| 0.0
 
 Dampening adds the regulariser $\lambda\Vert w - \hat w\Vert^2$ with $\lambda$ rising during training. Freezing fixes any weight that flips more often than a threshold. If you do neither, at least re-estimate BatchNorm on representative images after the last step.
 
+<div class="lab" data-lab="ste" id="lab-ste"><noscript>Interactive lab: A single weight trained with the straight-through estimator: oscillation, learning rate and dampening.</noscript></div>
+
 ## Weights as shifts: power-of-two grids
 
 {% include spec.html id="apot" %}

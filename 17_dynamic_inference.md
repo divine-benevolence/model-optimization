@@ -185,6 +185,8 @@ The acceptance rate per token is $1 - \mathrm{TV}(p, q)$, so the whole game is a
 <p>Speculative decoding multiplies with every quantization in this atlas: the target is cheaper per pass and the drafter is cheaper still. Train (or fine-tune) the drafter against the <em>quantized</em> target — acceptance depends on agreement with the model you serve — and quantize the drafter too; it is entirely memory-bound. Gains shrink at large batch, where the target is already compute-bound.</p>
 </div>
 
+<div class="lab" data-lab="spec" id="lab-spec"><noscript>Interactive lab: Speculative decoding: acceptance, draft length and draft cost, and the best number of guesses.</noscript></div>
+
 ## KV-cache eviction and compression
 
 {% include spec.html id="kvevict" %}

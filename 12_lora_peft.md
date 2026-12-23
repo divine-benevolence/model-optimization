@@ -130,6 +130,8 @@ Activations and the KV of long sequences come on top (gradient checkpointing kee
 
 {% include recipe.html id="finetune-one-gpu" %}
 
+<div class="lab" data-lab="ftmem" id="lab-ftmem"><noscript>Interactive lab: Memory for full fine-tuning, LoRA and QLoRA at any size and rank, against the memory you have.</noscript></div>
+
 ## DoRA
 
 {% include spec.html id="dora" %}

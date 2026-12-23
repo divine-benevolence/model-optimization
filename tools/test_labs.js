@@ -153,5 +153,31 @@ if (fs.existsSync(catPath)) {
   console.log('(instrument checks skipped: build the site first to create ' + catPath + ')');
 }
 
+// Labs of mo-labs2.js, against the numbers printed in their chapters
+const X = require('../assets/js/mo-labs2.js');
+const c0 = X.cle(100, 0), c1 = X.cle(100, 1);
+check('ch6 equalized ranges are equal in both layers', c1.e1.every((v, i) => near(v, c1.e2[i], 1e-9)) && c1.prod.every(v => near(v, 0, 1e-12)));
+check('ch6 the weakest channel wins', Math.min(...c1.l1) > 5 * Math.min(...c0.l1));
+check('ch9 the chapter mix (4,3,4,8) fits in 3.5 bits', X.mixAvg([4, 3, 4, 8]) <= 3.5 && X.mixBest(3.5).l < X.mixLoss([4, 3, 4, 8]) + 1e-9 && X.mixBest(4).b.join() === '8,3,4,8', X.mixBest(3.5));
+check('ch10 oscillation without a pull, none with', X.ste(.3, .25, .1, 0, 200).flips > 20 && X.ste(.3, .25, .1, 1, 200).flips === 0);
+const gb = (P, m) => { const f = X.ftMem(P, m, 16); return f.base + f.opt; };
+check('ch12 memory: 1120, 144.5, 40.6 and 128, 16.5, 4.6 GB', [[70, 'full', 1120], [70, 'lora', 144.5], [70, 'qlora', 40.6], [8, 'full', 128], [8, 'lora', 16.5], [8, 'qlora', 4.6]].every(t => near(gb(t[0], t[1]), t[2], .06)));
+check('ch14 Wanda never worse than magnitude on independent inputs', [...Array(12).keys()].every(k => X.prune('wanda', k).err <= X.prune('mag', k).err + 1e-12));
+const F = X.pic('face', 24), D = X.svd(F), B8 = X.lowrank(F, D, 8), num = Math.hypot(...F.flatMap((r, i) => r.map((v, j) => v - B8[i][j]))) / Math.hypot(...F.flat());
+check('ch15 rank-k error equals the dropped singular values', near(num, X.lrErr(D, 8), 1e-6), [num, X.lrErr(D, 8)]);
+check('ch15 the tablecloth has rank 2', X.lrErr(X.svd(X.pic('plaid', 24)), 2) < 1e-6);
+const pt = [[1, 2, 0], [3, 7, 4], [2, 1, 6]];
+check('ch16 fused kernel equals three branches', Object.keys(X.K3).every(k => X.conv1(pt, X.fuse(k, -3, true)) === X.conv1(pt, X.K3[k]) - 21 + 7));
+check('ch17 speculative decoding table', [[.6, 2, 1.96, 1.78], [.6, 8, 2.47, 1.77], [.75, 4, 3.05, 2.54], [.9, 8, 6.13, 4.38]].every(t => { const r = X.spec(t[0], t[1], .05); return near(r.tok, t[2], .006) && near(r.up, t[3], .006); }));
+check('ch18 arena: 3000, 1400, lower bound 1400 KB', X.arena(X.BUF, 'own').size === 3000 && X.arena(X.BUF, 'size').size === 1400 && X.arena(X.BUF, 'size').low === 1400);
+check('ch18 no two live buffers overlap', ['time', 'size'].every(h => { const p = X.arena(X.BUF, h).pl; return p.every((a, i) => p.every((b, j) => i === j || a[3] < b[2] || b[3] < a[2] || a[4] + a[1] <= b[4] || b[4] + b[1] <= a[4])); }));
+check('ch20 57, 82, 290, 871 tokens/s', X.stack(.7, 4.5, 3, 1).map(r => Math.round(r.tps)).join() === '57,82,290,871');
+check('ch21 every target has a toolkit that fits, and its suggestion does', Object.keys(X.TARG).every(t => X.plug(X.TARG[t][2], t).length > 0));
+const pb = X.paired(1000, .049, 25 / 49);
+check('ch22 interval near the bootstrap: -1.3 to +1.5', near(100 * (pb.d - pb.half), -1.3, .1) && near(100 * (pb.d + pb.half), 1.5, .1), pb);
+check('ch23 unfold: 16, 4 and 36 patches', X.unfold(X.IMG, 1, 0).rows.length === 16 && X.unfold(X.IMG, 2, 0).rows.length === 4 && X.unfold(X.IMG, 1, 1).rows.length === 36);
+const mb = X.mbv2(1, 224), sz = (a, b) => X.mbSize(mb, { first: a, dw: a, pw: b, fc: b });
+check('ch24 MobileNetV2: 3.47 M, 301 M; 3.47, 1.73, 1.77 MB', near(mb.W / 1e6, 3.47, .005) && near(mb.M / 1e6, 301, .5) && near(sz(8, 8), 3.47, .005) && near(sz(4, 4), 1.73, .006) && near(sz(8, 4), 1.77, .005), [mb.W, mb.M]);
+
 console.log(pass + '/' + (pass + fail) + ' lab checks passed');
 process.exit(fail ? 1 : 0);

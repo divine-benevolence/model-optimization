@@ -1,0 +1,11 @@
+{%- comment -%} The page told to a ten-year-old, from _data/ten.yml. The key is the file name of the page. {%- endcomment -%}
+{%- assign tk = page.path | split: '/' | last | remove: '.md' -%}{%- assign tn = site.data.ten[tk] -%}
+{%- if tn -%}
+<section class="ten" aria-labelledby="ten-h">
+  <h2 id="ten-h">Told to a ten-year-old</h2>
+  {%- for p in tn.a %}
+  <p>{{ p }}</p>
+  {%- endfor %}
+  <p class="ten-t"><strong>Try it.</strong> {{ tn.t }}</p>
+</section>
+{%- endif -%}

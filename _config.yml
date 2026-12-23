@@ -22,6 +22,7 @@ kramdown:
 
 plugins:
   - jekyll-relative-links
+  - jekyll-sitemap
   - jekyll-readme-index
 
 readme_index:
@@ -42,6 +43,7 @@ exclude:
   - vendor/
   - .github/
   - PROMPT.md
+  - CLAUDE.md
   - node_modules/
 
 # Navigation. Entries with url "" are part headers. `n` is the chapter number (shown as a
@@ -87,6 +89,7 @@ navigation:
   - { title: "The Datatype Map", url: "/datatypes", n: "D" }
   - { title: "The Bench (labs)", url: "/labs", n: "L" }
   - { title: "Glossary", url: "/glossary", n: "G" }
+  - { title: "Sources & Further Reading", url: "/sources", n: "S" }
 
 defaults:
   - scope:

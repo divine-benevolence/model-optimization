@@ -1129,3 +1129,12 @@ details.check > :not(summary) { margin: 0; padding: 0 .95rem .85rem 3rem; font-s
   .prose .dtm td { width: 3.6rem; min-width: 3.6rem; }
   .dtm thead button small { display: none; }
 }
+
+/* The page told to a ten-year-old (_data/ten.yml) */
+.prose .ten { margin: 3rem 0 2.2rem; padding: 1.3rem 1.5rem 1.4rem; background: var(--surface); border: 1px solid var(--rule-2); border-radius: var(--r); box-shadow: inset 0 .4rem 0 color-mix(in oklab, var(--acc) 70%, var(--surface)); }
+.prose .ten h2 { counter-increment: none; margin: .3rem 0 .6rem; padding: 0; border: 0; font-size: 1.3rem; }
+.prose .ten h2::before { content: none; display: none; }
+.prose .ten p { margin: .7rem 0 0; }
+.prose .ten .ten-t { margin-top: 1rem; padding-top: .85rem; border-top: 1px dashed var(--rule-2); }
+/* On a phone the drawings of the labs scroll sideways instead of shrinking until the labels cannot be read. */
+@media (max-width: 640px) { .lab .lab-svg { overflow-x: auto; } .lab .lab-svg svg { min-width: 31rem; } }

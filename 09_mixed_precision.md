@@ -96,6 +96,8 @@ budget 4.0 bits/weight: mixed (8, 3, 4, 8) -> loss +0.0001 | uniform INT4 -> los
 
 The trace prediction picks out the same two sensitive layers as the measurement (the small first and last layers, in swapped order) without quantizing anything — the point of HAWQ — though its absolute values are off by up to an order of magnitude. And the allocation finds what experience suggests: the small first and last layers are cheap to keep at high precision and buy a disproportionate share of the accuracy, while the large middle layers absorb the low bits.
 
+<div class="lab" data-lab="mix" id="lab-mix"><noscript>Interactive lab: Four layers of a trained network, four choices of bits. Try to beat the best allocation of the same size.</noscript></div>
+
 ## Hessian-aware allocation: HAWQ v1–v3
 
 {% include spec.html id="hawq" %}

@@ -1,0 +1,127 @@
+# Each chapter told to a ten-year-old. Shown at the end of the page by _includes/ten.html. Key: file name.
+# a: paragraphs, t: something to try.
+01_landscape:
+  a:
+    - "Your school bag is too heavy. You can take thinner books, leave out the ones you do not need today, or ask why you carry an atlas at all. But first you put the bag on the scales and look which thing is the heavy one."
+    - "A computer that runs a clever model has the same trouble. Sometimes carrying the numbers takes too long, sometimes the calculating does. Making the calculating faster helps nobody who is waiting for the carrying."
+  t: "Pack your bag for tomorrow and weigh it on the bathroom scales. Take out one thing at a time. Which one made the biggest difference? Was it the one you had guessed?"
+02_number_formats:
+  a:
+    - "You get sixteen stickers to mark places on a ruler that is ten metres long. Put them at equal distances, and you can measure big things and nothing small. Put most of them close to zero, and you are good at small things."
+    - "With four bits a computer can name just sixteen numbers. The formats in this chapter are different ways to stick on the sixteen stickers. A clever one brings a zoom lens: it notes once for a whole group how large everything is."
+  t: "Mark sixteen places on a strip of paper, crowded near zero and wide apart at the end. Now measure a pencil, a table and a crumb with it, using only your marks."
+03_quantization_fundamentals:
+  a:
+    - "Your friend measures the class with a stick that has only full handspans on it. Everyone becomes five, six or seven hands tall. It is not exact, but you can still line up from small to tall."
+    - "That is quantizing: every number moves to the next mark on the stick. You choose how far apart the marks are and where zero is. If you choose well, the model hardly notices."
+  t: "Measure ten things in handspans, rounded to full ones. Sort them by your numbers, then by looking. How many are in the wrong place?"
+04_calibration:
+  a:
+    - "You draw a map of your holidays on one sheet of paper. You were at the beach every day, and one single day you went far away. If the far place has to fit on the map, the beach becomes a dot."
+    - "So you cut the map off and write at the edge: far away, that way. The computer decides for each group of numbers where to cut. It looks at a few examples first and asks: what do I lose if I cut here?"
+  t: "Write down how many minutes ten things took you today, one of them very long. Draw them as dots on a line of ten centimetres, once with the long one and once cut off. Which picture tells more?"
+05_arbitrary_bitwidth:
+  a:
+    - "Eggs come in boxes for six or for ten. You have seven. You could take the big box and leave three places empty, or put the eggs close together with your neighbour’s so that no place is wasted."
+    - "Computers like boxes of 4, 8 and 16 bits. But 5 or 3 bits may be just right for a model. This chapter is about packing such odd sizes without empty places."
+  t: "Cut paper strips of three squares each. How many fit into a row of eight squares? And into three rows, if a strip may go on in the next row?"
+06_classic_ptq:
+  a:
+    - "In a band one plays very loudly and one very softly. If you record them with one microphone, you hear only the loud one. So you turn one down and the other up before you record."
+    - "Then the recording is a tiny bit too high all the time, and you shift it back. And for each note you choose up or down so that the whole song sounds right, not every note by itself."
+  t: "Round 1.4, 2.4, 3.4 and 4.4 to whole numbers and add them. Compare with the real sum. Now round one of them the wrong way on purpose. Is the sum better?"
+07_llm_weight_only:
+  a:
+    - "A storyteller has a book as thick as a house. For every single word they have to leaf through the whole book. If the book were printed smaller, they would tell the story much faster."
+    - "Printing smaller makes little mistakes. The trick: when one letter comes out too dark, make the next one a bit lighter. In the end the page looks right, though hardly any letter is exactly as it was."
+  t: "Add 3.4 + 3.4 + 3.4 + 3.4 + 3.4 with whole numbers only. Each time you round, carry the mistake over to the next number. How close do you come?"
+08_outliers_and_w4a4:
+  a:
+    - "One child in the class shouts so loudly that nobody hears the others. You could send the child out. Or everybody whispers a bit of the shouting: then it is still all there, but no one is too loud."
+    - "In big language models a few numbers are like this child. Turning all numbers together, in just the right way, spreads the loud one over everyone. At the end you turn back and nothing was lost."
+  t: "Take the numbers 8, 0, 0, 0. Make four new ones: a+b+c+d, a−b+c−d, a+b−c−d, a−b−c+d, each divided by two. Then do the same with the result. What do you get?"
+09_mixed_precision:
+  a:
+    - "When you copy a drawing, the face needs a sharp pencil. The sky can be done with a thick brush. If you use the sharp pencil for everything, you are still at it tomorrow."
+    - "A model has parts like the face and parts like the sky. You find out which by smudging one part at a time and looking how much worse the picture gets."
+  t: "Copy a picture twice. The first time you may be careful with only one spot. Which one do you choose so that everybody still knows who it is?"
+10_qat:
+  a:
+    - "You will have to play in heavy boots. You can train in light shoes and put the boots on for the game. Or you train in the boots from the start, and learn to run differently."
+    - "This is what training with rounding means: the model wears the boots all the time. There is one little lie: when it asks what to improve, you tell it as if the boots were not there. Otherwise it would get no answer."
+  t: "Write your name with the pencil taped to a ruler. Do it ten times. Compare the first and the last. Did the ruler change, or did you?"
+11_distillation:
+  a:
+    - "A teacher can say: wrong, it is a wolf. A better teacher says: it is a wolf, but I see why you thought of a dog, and it is nothing like a banana. From the second one you learn more with the same picture."
+    - "A small model learns from a large one in this way. It does not get only the right answer but how sure the big one was about everything else."
+  t: "Guess an animal with a friend. Once they may say only yes or no. Once they may say how close you are. How many questions do you need each time?"
+12_lora_peft:
+  a:
+    - "You have a thick schoolbook and find a few things to add. You do not print the book again. You put sticky notes in."
+    - "A big model stays as it is, and the new things go into two very thin tables beside it. They are small, quick to learn, and you can take them out again. If you are sure, you write the notes into the book in the end."
+  t: "Take a recipe you know and change it for someone who likes no sugar, with three sticky notes at most. Is it still easier than writing a new recipe?"
+13_sparsity:
+  a:
+    - "Some houses in a street need no post. If they are spread out anywhere, the postman still walks past every door. If a whole street needs none, he saves the walk."
+    - "It is the same with zeros in a model. Many of them can be skipped. But only if they stand together, or in a pattern that the computer knows, does it save time."
+  t: "Lay out twenty cards and turn ten over, first anywhere, then ten in a row. Pick up only the open ones, as fast as you can. Which time was shorter?"
+14_pruning:
+  a:
+    - "A gardener cuts branches from a tree. Not the thinnest ones, but those that carry no apples. Then the tree gets some time to recover before the next cut."
+    - "You can cut a model in the same way. The question is always which branch nobody will miss. It is not enough to look how thick it is; you have to see what passes through it."
+  t: "Read a sentence aloud and leave out one word. Try it with each word. Which ones can go, and which one makes the sentence break?"
+15_low_rank_and_sharing:
+  a:
+    - "The times table fills a whole page. But you need only the numbers along the edge, and can work out every square from them. The page was large and held very little."
+    - "Big tables in a model are a bit like that. You can write down a few edges instead of all squares. Or you notice that only sixteen colours occur, and give each a number, like in painting by numbers."
+  t: "Draw a picture on squared paper with four colours. Now tell a friend on the phone how to paint it, using only numbers and a list of colours."
+16_compact_architectures:
+  a:
+    - "You build a bridge of bricks and use scaffolding while you build. When it stands, you take the scaffolding away. Nobody who walks across needs it."
+    - "Some models have extra roads while they learn, and are folded into one simple road afterwards. The answer stays exactly the same. Others are built small from the start, because someone thought about the walk across first."
+  t: "Add 3 times a number and 2 times the same number, for a few numbers. Can you do it in one step? Then you have folded two roads into one."
+17_dynamic_inference:
+  a:
+    - "If someone asks you 2 + 2, you do not sit down with paper and ruler. You answer. For a hard question you take your time. It would be silly to take as long for each."
+    - "A model can stop early when it is sure. It can also let a small, quick friend guess the next few words, and just check them. Checking is faster than inventing."
+  t: "Let a friend read a story aloud and stop now and then. You guess the next three words. How often are you right? Each time you are, you were faster than the reader."
+18_graph_optimization:
+  a:
+    - "You carry the shopping from the car. Apples in, back, bread in, back, milk in, back. Or you take it all in one go. What tires you is not the lifting but the walking."
+    - "Inside a computer the numbers walk between a small, close shelf and a large, distant store. A compiler reads the whole recipe first and arranges it so that there is as little walking as possible."
+  t: "Lay the table for four. The first time, carry each thing by itself. The second time, plan before you start. Count your walks."
+19_dataflow_vs_npu:
+  a:
+    - "One cook can make a whole menu, one dish after the other, at one big stove. Or there is a long kitchen with one person for each dish, who does nothing else, and passes the plate on."
+    - "The first is flexible: tomorrow they cook something else. The second is fast and calm if there is always the same menu. Computer chips are built in both ways."
+  t: "Make ten paper planes alone. Then make ten with three friends, where each does only one fold. Who is faster? And what happens if one of you is slow?"
+20_stacking:
+  a:
+    - "First socks, then shoes. The other way round you have both on as well, but it does not work."
+    - "It is the same with the tricks in this book. First cut away, then round. And do not solve the same problem twice: two umbrellas do not keep you drier than one."
+  t: "Write the steps of brushing your teeth on cards and mix them. Which can change places without harm? Which cannot?"
+21_toolkits:
+  a:
+    - "Before you buy a plug, look at the socket. The most beautiful plug is no use if it does not fit the wall."
+    - "There are many toolboxes for making models small. Look first where the model has to run in the end, and take the box that was made for that place. Then try the easiest tool first."
+  t: "Look at three devices at home and find out which cable each needs. Is there one that fits two of them?"
+22_evaluation_debugging:
+  a:
+    - "You copied a long text and want to know if it is right. Reading it alone will not help, because it sounds fine. You lay both side by side and compare word by word."
+    - "A small model is compared with the big one in the same way. If something is wrong, you do not guess. You check one part after the other until you find the one where it begins."
+  t: "Play Chinese whispers with a sentence and let everyone write down what they heard. Lay the papers in a row. Where did it go wrong?"
+23_cross_over:
+  a:
+    - "Someone who plays the piano learns the organ quickly. The keys are the same. But the feet have something to do that they never had before."
+    - "Models that look at pictures and models that write are built from the same kind of tables. Many tricks fit both. But their trouble sits in different places, so a trick that saves one may do nothing for the other."
+  t: "Take a rule from one game and use it in another, for example passing from football in tag. Does it make the game better, or does nothing happen?"
+24_cnn_playbook:
+  a:
+    - "You want to tidy your room in ten minutes. First look where the most stuff is, and which things take the longest. Often it is two different places."
+    - "In a model for pictures one part holds most of the numbers and another part does most of the work. Do the safe, easy thing first, look if it is enough, and only then go on."
+  t: "Make a list of what lies around in your room. Which pile is the biggest? Which takes the longest to put away? Begin with one and stop the time."
+big_picture:
+  a:
+    - "Imagine a huge kitchen that makes the best soup in the world. You want the same soup in a small camping van. You write the recipe on a smaller card. You leave out the tools you never pick up. You learn from the old cook how it should taste. And you put things where your hand finds them."
+    - "Making a model small is moving a kitchen like that. After every step you taste. If it is still the same soup, you go on, and if it is not, you know which step it was."
+  t: "Find something at home that is much too large for what it does. Name one thing you could make smaller, one you could leave out and one you could move closer. Which of them would nobody notice?"

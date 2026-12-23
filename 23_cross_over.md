@@ -39,6 +39,8 @@ Three consequences follow, and they explain nearly every result below.
 
 Slide the kernel over the image, flatten each patch into a column, and a convolution becomes $Y = WX$. The step is worked out with code in [Chapter 7](07_llm_weight_only.md#gptq-on-convolutions), including grouped and depthwise layers. Once you have $W$ and $X$, the GPTQ, AWQ, Wanda and SparseGPT of an LLM toolkit are the same few lines of linear algebra.
 
+<div class="lab" data-lab="unfold" id="lab-unfold"><noscript>Interactive lab: Cut an image into patches and watch a convolution become a matrix product.</noscript></div>
+
 ## What we measured
 
 We took published ImageNet weights for ResNet-18, MobileNetV2 and ResNet-50, applied each method from scratch, and compared the result with the original network on 1,000 validation images. The metric is **agreement**: how often the compressed network gives the same top answer as the original. The setup is small on purpose, so that you can rerun it on a laptop.

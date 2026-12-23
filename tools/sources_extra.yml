@@ -1,0 +1,18 @@
+# Sources that no chapter cites: the software behind the site and the companion guides. n name, by maker, u address, w what for.
+- title: "Software that produced this guide"
+  items:
+    - { n: "PyTorch", by: "PyTorch Foundation", u: "https://github.com/pytorch/pytorch", w: "the experiments of the chapters" }
+    - { n: "NumPy", by: "NumPy developers", u: "https://github.com/numpy/numpy", w: "most examples" }
+    - { n: "SciPy", by: "SciPy developers", u: "https://github.com/scipy/scipy", w: "optimisers and transforms in examples" }
+    - { n: "ml_dtypes", by: "JAX authors", u: "https://github.com/jax-ml/ml_dtypes", w: "bit-exact FP8 and FP4 values" }
+    - { n: "KaTeX", by: "Khan Academy", u: "https://github.com/KaTeX/KaTeX", w: "formulas" }
+    - { n: "Jekyll", by: "Jekyll team", u: "https://github.com/jekyll/jekyll", w: "the site, on GitHub Pages" }
+    - { n: "Playwright", by: "Microsoft", u: "https://github.com/microsoft/playwright", w: "checks in a browser" }
+    - { n: "Literata, Schibsted Grotesk, Geist Mono", by: "TypeTogether; Schibsted and Bakken & Bæck; Vercel and Basement", u: "https://github.com/google/fonts", w: "typefaces, SIL Open Font License" }
+- title: "Companion guides"
+  items:
+    - { n: "Quantization", by: "the same author", u: "https://divine-benevolence.github.io/quantization/", w: "the arithmetic in more depth" }
+    - { n: "Language modelling", by: "the same author", u: "https://divine-benevolence.github.io/language-modelling/", w: "the models that are compressed here" }
+    - { n: "NVIDIA", by: "the same author", u: "https://divine-benevolence.github.io/nvidia/", w: "GPUs and TensorRT" }
+    - { n: "Inference", by: "the same author", u: "https://divine-benevolence.github.io/inference/", w: "runtimes for every target" }
+    - { n: "Evals", by: "the same author", u: "https://divine-benevolence.github.io/evals/", w: "how to test the result" }

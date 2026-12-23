@@ -63,6 +63,8 @@ Then name the kind of network. It predicts what will break:
 | LayerNorm and GELU | ConvNeXt, ViT, Swin | activations after LayerNorm and softmax | SmoothQuant, log-scale attention |
 | Detector or segmenter | YOLO, RetinaNet, DeepLab | the head: box outputs and sigmoid scores | leave the final layers in float |
 
+<div class="lab" data-lab="mbv2" id="lab-mbv2"><noscript>Interactive lab: MobileNetV2 at any width, image size and bit-width: which layers hold the numbers and which do the work.</noscript></div>
+
 ## Step 2 — Choose the datatype from the chip
 
 | Device | Runs natively | Start with | Then try |

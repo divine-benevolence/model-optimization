@@ -1,6 +1,6 @@
 ---
 title: "The Bench (labs)"
-description: "All eleven interactive labs in one place: decode roofline, number-format explorer, granularity, effective bits, calibration bench, bit packer, RTN vs GPTQ, Hadamard vs outliers, temperature and dark knowledge, sparsity patterns, and dataflow vs NPU scheduling."
+description: "All 25 interactive labs in one place: decode roofline, number-format explorer, granularity, effective bits, calibration bench, bit packer, RTN vs GPTQ, Hadamard vs outliers, temperature and dark knowledge, sparsity patterns, and dataflow vs NPU scheduling."
 wide: true
 ---
 
@@ -8,7 +8,7 @@ wide: true
 
 # The Bench
 
-<p class="hh-dek">Eleven instruments, each a small, exact model of one idea from the atlas. Their arithmetic lives in pure functions in <code>assets/js/mo-labs.js</code>, tested against the numbers printed in the chapters by <code>tools/test_labs.js</code>. Each lab also appears in its chapter, next to the text that explains it.</p>
+<p class="hh-dek">{{ site.data.labs | size }} instruments, each a small, exact model of one idea from the atlas. Their arithmetic lives in pure functions in <code>assets/js/mo-labs.js</code> and <code>mo-labs2.js</code>, tested against the numbers printed in the chapters by <code>tools/test_labs.js</code>. Each lab also appears in its chapter, next to the text that explains it.</p>
 
 <div class="cards">
 {%- for lab in site.data.labs %}

@@ -225,6 +225,8 @@ for p in (0.5, 0.6, 0.7):
 
 Both activation-aware methods crush magnitude pruning on a layer with outlier input features, and SparseGPT’s compensating updates buy another large factor *on this layer*. Layer-local error overstates the end-to-end gap: on LLaMA-class models at 50 % unstructured sparsity the papers report similar perplexities for Wanda and SparseGPT; at higher sparsity and for 2:4 masks the weight updates matter more.
 
+<div class="lab" data-lab="crit" id="lab-crit"><noscript>Interactive lab: Twelve weights and the size of their inputs: prune by magnitude or by Wanda and compare the damage.</noscript></div>
+
 ## Channel and filter pruning
 
 {% include spec.html id="chanprune" %}

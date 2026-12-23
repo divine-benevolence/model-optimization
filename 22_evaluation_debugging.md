@@ -98,6 +98,8 @@ answers that changed: 4.9% (24 right->wrong, 25 wrong->right)
 
 The net change is a fraction of a point and its interval comfortably spans zero — yet about one answer in twenty changed, in both directions. Both facts matter: the aggregate difference is within noise, and the model is measurably *different*. For release decisions, report the interval, the flip counts and the KL; for regression testing, fix the evaluation set, seeds and sampling parameters and compare against a stored baseline.
 
+<div class="lab" data-lab="paired" id="lab-paired"><noscript>Interactive lab: Two models on the same questions: the interval of the difference, and how many questions you would need.</noscript></div>
+
 ## Measuring performance honestly
 
 - **Separate the phases.** For LLMs report **time to first token** (prefill-bound), **time per output token** (decode-bound) and **throughput at a latency SLA** (tokens/s/GPU while p95 TPOT stays under a target) — a single “tokens per second” mixes them.

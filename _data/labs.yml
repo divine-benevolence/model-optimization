@@ -1,4 +1,4 @@
-# Interactive labs. Each lab is a pure function in assets/js/mo-labs.js (tested by tools/test_labs.js)
+# Interactive labs. Each lab is a pure function in assets/js/mo-labs.js or mo-labs2.js (tested by tools/test_labs.js)
 # plus a renderer. `ch` is the chapter page that hosts it.
 - { name: roofline,  ch: 01_landscape,                 kind: "Systems",     title: "Decode roofline",               desc: "Why fewer bits means more tokens per second when decode is memory-bound — and when it stops helping." }
 - { name: formats,   ch: 02_number_formats,            kind: "Formats",     title: "Number-format explorer",        desc: "Every representable value of INT4, FP4, NF4, FP6, FP8, posit and log formats on one number line." }
@@ -11,3 +11,17 @@
 - { name: kd,        ch: 11_distillation,              kind: "Distillation", title: "Temperature & dark knowledge", desc: "Soften a teacher’s logits with temperature T and see how much signal the non-argmax classes carry; forward vs reverse KL." }
 - { name: nm,        ch: 13_sparsity,                  kind: "Sparsity",    title: "Sparsity pattern explorer",     desc: "Unstructured, 2:4, 4:8, block and channel masks on the same matrix: weight energy kept, metadata bits, what hardware can skip." }
 - { name: dataflow,  ch: 19_dataflow_vs_npu,           kind: "Hardware",    title: "Dataflow vs NPU scheduler",     desc: "Map the same network onto a time-multiplexed NPU and a spatial dataflow pipeline; compare latency, throughput and DRAM traffic." }
+- { name: cle, ch: 06_classic_ptq, kind: "PTQ", title: "Turn one channel down, the next layer up", desc: "Cross-layer equalization on eight uneven channels: watch the weakest channel win back its steps of the INT8 grid." }
+- { name: mix, ch: 09_mixed_precision, kind: "Bit-width", title: "Hand out the bits yourself", desc: "Four layers of a trained network, four choices of bits. Try to beat the best allocation of the same size." }
+- { name: ste, ch: 10_qat, kind: "QAT", title: "One weight that cannot make up its mind", desc: "A single weight trained with the straight-through estimator: oscillation, learning rate and dampening." }
+- { name: ftmem, ch: 12_lora_peft, kind: "LoRA", title: "What has to fit while you fine-tune", desc: "Memory for full fine-tuning, LoRA and QLoRA at any size and rank, against the memory you have." }
+- { name: crit, ch: 14_pruning, kind: "Pruning", title: "Which weights can go?", desc: "Twelve weights and the size of their inputs: prune by magnitude or by Wanda and compare the damage." }
+- { name: svd, ch: 15_low_rank_and_sharing, kind: "Low rank", title: "How much of a table is really there?", desc: "Rebuild a face, a tablecloth and noise from a few singular vectors, and see when factors stop saving space." }
+- { name: rep, ch: 16_compact_architectures, kind: "Architecture", title: "Fold three roads into one", desc: "A 3 × 3 branch, a 1 × 1 branch and a skip, added up into one kernel that gives the same answer." }
+- { name: spec, ch: 17_dynamic_inference, kind: "Decoding", title: "How many words should the small model guess?", desc: "Speculative decoding: acceptance, draft length and draft cost, and the best number of guesses." }
+- { name: arena, ch: 18_graph_optimization, kind: "Compiler", title: "Pack the buffers into one room", desc: "Ten buffers with their lifetimes: place them one by one, in order, or largest first, and compare the arena." }
+- { name: gain, ch: 20_stacking, kind: "Stacking", title: "Three savings that multiply", desc: "Pruning, fewer bits and a drafter act on different costs. Change each and see the product." }
+- { name: plug, ch: 21_toolkits, kind: "Toolkits", title: "Does the plug fit the socket?", desc: "Choose where the model will run and a toolkit; see whether they share a file format, and what to use if not." }
+- { name: paired, ch: 22_evaluation_debugging, kind: "Evaluation", title: "Is the difference real?", desc: "Two models on the same questions: the interval of the difference, and how many questions you would need." }
+- { name: unfold, ch: 23_cross_over, kind: "CNN and LLM", title: "A convolution is a table times a list", desc: "Cut an image into patches and watch a convolution become a matrix product." }
+- { name: mbv2, ch: 24_cnn_playbook, kind: "CNN", title: "Where the weights are, and where the work is", desc: "MobileNetV2 at any width, image size and bit-width: which layers hold the numbers and which do the work." }
