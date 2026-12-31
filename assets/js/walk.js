@@ -133,12 +133,16 @@
       var no = steps.length + 1, w = [];
       Object.keys(writes || {}).forEach(function (k) {
         var q = writes[k]; if (!Array.isArray(q) || q.length < 2 && !mem[k]) throw new Error(d.id + ', step ' + no + ': ' + k + ' needs [value, definition]');
-        var o = opt(q[2]), old = mem[k], e = { name: k, v: clone(q[0]), def: q[1] || (old && old.def), ty: o.ty || (old ? old.ty : 'float32'), o: q[2] ? o : old ? old.o : o, born: old ? old.born : no, changed: old ? old.changed.concat(no) : [], before: old ? old.v : undefined };
+        var o = opt(q[2]), old = mem[k], e = { name: k, v: clone(q[0]), def: q[1] || (old && old.def), ty: o.ty || (old ? old.ty : 'float32'), o: Object.assign({}, old ? old.o : {}, { hl: undefined }, o), born: old ? old.born : no, changed: old ? old.changed.concat(no) : [], before: old ? old.v : undefined };
+        if (e.o.hl) { var fr = (h.is2(e.v) ? e.v : [[].concat(e.v)]).map(function (r, i) { return r.map(function (_, j) { return !!e.o.hl(i, j); }); }); e.o.hl = function (i, j) { return fr[i] && fr[i][j]; }; }   /* framed now, for the same reason */
         if (!e.o.ch && h.is2(e.v)) (reads || []).concat(old ? [k] : []).forEach(function (x) { var X = x === k ? old : mem[x]; if (X && X !== e && X.o.ch && X.v.length === e.v.length && X.v[0].length === e.v[0].length) { e.o = Object.assign({}, e.o, { ch: X.o.ch, r: e.o.r || X.o.r }); } });
         if (!old) order.push(k); mem[k] = e; w.push(e);
       });
+      /* the arithmetic of the cells is written down now: later steps may change the variables it uses */
+      var cells = {}, cf = typeof cell === 'function' ? {} : cell || {}; if (typeof cell === 'function') cf[(w.filter(function (T) { return Array.isArray(T.v); })[0] || w[0]).name] = cell;
+      Object.keys(cf).forEach(function (k) { var T = mem[k]; if (!T || !writes[k]) throw new Error(d.id + ', step ' + no + ': cell text for ' + k + ', which this step does not write'); cells[k] = (h.is2(T.v) ? T.v : Array.isArray(T.v) ? [T.v] : [[T.v]]).map(function (r, i) { return r.map(function (_, j) { return cf[k](i, j); }); }); });
       var snap = {}; order.forEach(function (k) { snap[k] = mem[k]; });
-      steps.push({ no: no, t: t, f: f, reads: (reads || []).map(function (k) { if (!mem[k]) throw new Error(d.id + ', step ' + no + ' reads ' + k + ', which does not exist yet'); return snap[k] && writes && writes[k] ? { name: k, v: snap[k].before, ty: snap[k].ty, o: snap[k].o, def: snap[k].def } : snap[k]; }), writes: w, say: say, cell: cell, mem: snap, order: order.slice() });
+      steps.push({ no: no, t: t, f: f, reads: (reads || []).map(function (k) { if (!mem[k]) throw new Error(d.id + ', step ' + no + ' reads ' + k + ', which does not exist yet'); return snap[k] && writes && writes[k] ? { name: k, v: snap[k].before, ty: snap[k].ty, o: snap[k].o, def: snap[k].def } : snap[k]; }), writes: w, say: say, cells: cells, mem: snap, order: order.slice() });
     });
     return { given: givenNames.map(function (k) { var v = given[k], o = opt(v[2]); return { name: k, v: edits && edits[k] !== undefined ? edits[k] : v[0], def: v[1], ty: o.ty || 'float32', o: o, born: 0, changed: [] }; }), steps: steps };
   };
@@ -320,12 +324,11 @@
       f.appendChild(box);
       var rest = s.writes.filter(function (T) { return !shown[T.name + '>']; });
       if (rest.length) { var v = el('div', 'wk-side'); v.appendChild(el('div', 'wk-sl', 'result')); rest.forEach(function (T) { v.appendChild(put(T.name, '', false, false, true)); }); f.appendChild(v); }
-      var cf = typeof s.cell === 'function' ? {} : s.cell || {}; if (typeof s.cell === 'function') { var a0 = s.writes.filter(function (T) { return Array.isArray(T.v); })[0] || s.writes[0]; if (a0) cf[a0.name] = s.cell; }
       s.writes.forEach(function (T) {
-        var t = made[T.name], fn = cf[T.name], tb = t && t.querySelector('table'); if (!fn || !tb) return;
+        var t = made[T.name], fn = s.cells[T.name], tb = t && t.querySelector('table'); if (!fn || !tb) return;
         tb.className += ' is-live'; tb.tabIndex = 0; tb.setAttribute('aria-label', 'Choose a cell to see its arithmetic. Arrow keys move.');
         function pick(i, j) {
-          var td = tb.querySelector('td[data-i="' + i + '"][data-j="' + j + '"]'); if (!td) return; var txt; try { txt = fn(i, j); } catch (e) { txt = null; }
+          var td = tb.querySelector('td[data-i="' + i + '"][data-j="' + j + '"]'); if (!td) return; var txt = fn[i] && fn[i][j];
           f.querySelectorAll('.on,.mm').forEach(function (x) { x.classList.remove('on', 'mm'); }); td.classList.add('on'); tb.wkAt = td;
           var used = []; prods.forEach(function (p) { var A = p[0].wkDim, B = p[1].wkDim, O = t.wkDim, r = +td.getAttribute('data-r'), k = +td.getAttribute('data-c'); if (!O || A[1] !== B[0] || A[0] !== O[0] || B[1] !== O[1]) return; used.push(p[0], p[1]); p[0].querySelectorAll('td[data-r="' + r + '"]').forEach(function (x) { x.classList.add('mm'); }); p[1].querySelectorAll('td[data-c="' + k + '"]').forEach(function (x) { x.classList.add('mm'); }); });
           f.querySelectorAll('.wk-t').forEach(function (x) {

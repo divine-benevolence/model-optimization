@@ -33,11 +33,13 @@ for (const id of Object.keys(WALK.defs)) {
         if (/^u?int|^bool|^bit$|ternary/.test(T.ty)) ok(v.every(x => typeof x === 'string' || Number.isInteger(x)), `${w}: ${T.name} is ${T.ty} but holds ${v.filter(x => !Number.isInteger(x)).slice(0, 3)}`);
         const m = /^(u?)int([2-9])$/.exec(T.ty); if (m) { const lo = m[1] ? 0 : -(2 ** (m[2] - 1)), hi = m[1] ? 2 ** m[2] - 1 : 2 ** (m[2] - 1) - 1; ok(v.every(x => typeof x === 'string' || x >= lo && x <= hi), `${w}: ${T.name} fits ${T.ty}`); }
       }
-      const cf = typeof s.cell === 'function' ? { [(s.writes.find(T => Array.isArray(T.v)) || s.writes[0]).name]: s.cell } : s.cell || {};
-      for (const k of Object.keys(cf)) {
-        const T = s.writes.find(x => x.name === k); ok(T, `${w}: cell text for ${k}, which this step does not write`); if (!T) continue;
-        const M = WALK.h.is2(T.v) ? T.v : Array.isArray(T.v) ? [T.v] : [[T.v]];
-        M.forEach((r, i) => r.forEach((_, j) => { let t; try { t = cf[k](i, j); } catch (e) { t = 'NaN ' + e.message; } ok(!bad(t) && bal(t), `${w}: cell ${k}[${i}][${j}]: ${t}`); }));
+      for (const k of Object.keys(s.cells)) {
+        const T = s.writes.find(x => x.name === k), M = WALK.h.is2(T.v) ? T.v : Array.isArray(T.v) ? [T.v] : [[T.v]];
+        s.cells[k].forEach((r, i) => r.forEach((t, j) => {
+          ok(!bad(t) && bal(t), `${w}: cell ${k}[${i}][${j}]: ${t}`);
+          /* "… = number" at the end of the line must be the number in the cell */
+          const e = /(?:=|→) ([−-]?\d[\d.]*)$/.exec(str(t)), x = M[i][j]; if (e && typeof x === 'number') { const v = +e[1].replace('−', '-'), q = 10 ** -((e[1].split('.')[1] || '').length); ok(Math.abs(v - x) <= q * 0.501 + 1e-9 * Math.abs(x), `${w}: cell ${k}[${i}][${j}] holds ${x}, its arithmetic ends in ${t}`); }
+        }));
       }
     }
   }

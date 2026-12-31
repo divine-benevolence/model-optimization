@@ -96,7 +96,7 @@
 .wk-scroll { overflow-x: auto; max-width: 100%; padding: 2px; }
 .walk table.wk-grid { border-collapse: separate; border-spacing: 2px; width: auto; min-width: 0; margin: 0; border: 0; background: none; font: 400 .8rem/1.2 var(--wk-mono); font-variant-numeric: tabular-nums; display: table; box-shadow: none; }
 .walk .wk-grid tr, .walk .wk-grid tr:nth-child(even), .walk .wk-grid tr:hover { background: none; border: 0; }
-.walk .wk-grid td, .walk .wk-grid tr:hover td { padding: .32rem .42rem; border: 0; text-align: right; white-space: nowrap; border-radius: 3px; color: var(--wk-ink); background: var(--wk-sunk); min-width: 2.1rem; position: relative; }
+.walk .wk-grid td, .walk .wk-grid tr:hover td { padding: .32rem .42rem; border: 0 !important; text-align: right; white-space: nowrap; border-radius: 3px; color: var(--wk-ink); background: var(--wk-sunk); min-width: 2.1rem; position: relative; }
 .walk .wk-grid td.pos, .walk .wk-grid tr:hover td.pos { background: color-mix(in srgb, var(--wk-pos) calc(var(--m) * 42%), var(--wk-sunk)); }
 .walk .wk-grid td.neg, .walk .wk-grid tr:hover td.neg { background: color-mix(in srgb, var(--wk-neg) calc(var(--m) * 42%), var(--wk-sunk)); }
 .walk .wk-grid td.str { text-align: center; }
