@@ -86,6 +86,8 @@ print(f"FP32 {acc(fp):.3f} | ternary PTQ {acc(ptq):.3f} | ternary QAT (STE, 1500
 FP32 0.919 | ternary PTQ 0.807 | ternary QAT (STE, 1500 steps) 0.859
 ```
 
+<details class="walk" id="walk-qat" data-walk="qat/qat"><summary>Quantization-aware training: one step with fake quantization</summary></details>
+
 ### Practical QAT
 
 - **Start from a good PTQ.** Initialise scales from calibration (or the PTQ result) so training starts near the answer; QAT then needs 1–10 % of the original schedule.
@@ -137,11 +139,15 @@ learned step 0.03073  MSE 9.991e-05   (grid-search optimum: step 0.03015, MSE 9.
 
 Learning the step against the weight MSE recovers the grid-search optimum; in real QAT the step is learned against the *task loss*, which is where it beats any calibrator.
 
+<details class="walk" id="walk-lsq" data-walk="qat/lsq"><summary>LSQ: learn the step size together with the weights</summary></details>
+
 ## PACT: learn the activation clip
 
 {% include spec.html id="pact" %}
 
 **PACT** (Choi et al., 2018) replaces ReLU with a clipped ReLU whose ceiling $\alpha$ is learned: $y = \operatorname{clip}(x, 0, \alpha)$, then quantize $[0, \alpha]$ uniformly. The gradient with respect to $\alpha$ is 1 for inputs above $\alpha$ and 0 below, so $\alpha$ grows when clipping hurts and an L2 penalty pulls it down otherwise. PACT was the first method to make 4-bit (and 2-bit, for weights) ImageNet CNNs close to FP accuracy; LSQ subsumes it for most uses, but PACT’s explicit clip is still what FPGA flows (Brevitas’ `QuantReLU` with a learned `max_val`) often use.
+
+<details class="walk" id="walk-pact" data-walk="qat/pact"><summary>PACT: learn where the ReLU should stop</summary></details>
 
 ## When low-bit QAT will not settle: oscillation
 
@@ -179,6 +185,8 @@ Dampening adds the regulariser $\lambda\Vert w - \hat w\Vert^2$ with $\lambda$ r
 
 <div class="lab" data-lab="ste" id="lab-ste"><noscript>Interactive lab: A single weight trained with the straight-through estimator: oscillation, learning rate and dampening.</noscript></div>
 
+<details class="walk" id="walk-dampen" data-walk="qat/dampen"><summary>Oscillation: a weight that cannot settle, and how to calm it</summary></details>
+
 ## Weights as shifts: power-of-two grids
 
 {% include spec.html id="apot" %}
@@ -207,6 +215,8 @@ APoT          MSE 0.01568   levels [0.    0.042 0.167 0.333 0.375 0.5   0.667 1.
 ```
 
 The uniform grid is hard to beat on error alone; the reason to use shifts is the hardware. On an FPGA they save DSP slices, on an ASIC they save multiplier area. FP4 (E2M1) is the industrial version: one mantissa bit makes every magnitude a power of two or 1.5 times one.
+
+<details class="walk" id="walk-apot" data-walk="qat/apot"><summary>Powers of two: multiply by shifting</summary></details>
 
 ## Guarantee the accumulator: A2Q
 
@@ -242,6 +252,8 @@ P = 16: l1 must be <=   128  -> projected weights are 96% zero
 
 The second row shows why this has to be training and not post-processing: at 16 bits almost nothing is left of the original weights.
 
+<details class="walk" id="walk-a2q" data-walk="qat/a2q"><summary>A2Q: a weight norm that makes overflow impossible</summary></details>
+
 ## Binary networks: one bit for everything
 
 {% include spec.html id="bnn" %}
@@ -265,6 +277,8 @@ storage: 2048 bytes FP32 -> 64 bytes; 512 multiply-adds -> 8 XNOR + popcount on 
 
 Binary networks make sense on FPGAs and custom silicon, where the popcount tree is tiny. On hardware with INT8 or INT4 engines an ordinary 4-bit network is almost always the better trade.
 
+<details class="walk" id="walk-bnn" data-walk="qat/bnn"><summary>Binary networks: a dot product with XNOR and a bit count</summary></details>
+
 ## QAT for LLMs
 
 {% include spec.html id="llmqat" %}
@@ -286,6 +300,8 @@ train(model)                                           # your usual fine-tuning 
 quantize_(model, QATConfig(base, step="convert"))     # swap in real quantized modules for export
 ```
 
+<details class="walk" id="walk-llmqat" data-walk="qat/llmqat"><summary>QAT for language models: block by block, then the steps alone</summary></details>
+
 ## ParetoQ: what bit-width should you train?
 
 {% include spec.html id="paretoq" %}
@@ -296,6 +312,8 @@ ParetoQ (Liu et al., Meta, 2025) asked the question carefully: with a fixed trai
 - The best quantizer differs by width — different ranges and grids for ternary and 2-bit (a “stretched elastic” quantizer) than for 3–4 bits.
 - Spending ~90 % of the budget on full-precision pre-training and ~10 % on QAT is close to optimal.
 - **Ternary, 2-bit and 3-bit** models sit on the Pareto front alongside 4-bit, beating it at equal memory in several settings — a ternary 600 M model outperformed the previous best ternary 3 B model (reported).
+
+<details class="walk" id="walk-paretoq" data-walk="qat/paretoq"><summary>ParetoQ: one budget, more weights or more bits?</summary></details>
 
 ## BitNet b1.58: ternary from scratch
 
@@ -332,6 +350,8 @@ relative error of BitLinear output vs FP (untrained weights): 0.517
 
 The last number is the point: applied *post hoc* to FP weights, ternarisation is very lossy. BitNet works because the network is trained under the constraint from the first step — QAT at pre-training scale.
 
+<details class="walk" id="walk-bitnet" data-walk="qat/bitnet"><summary>BitNet b1.58: weights of −1, 0 and +1</summary></details>
+
 ## Low-precision training: FP8 and FP4
 
 {% include spec.html id="lptrain" %}
@@ -366,6 +386,8 @@ print(f"exact: {w + steps * update:.2f} | round-to-nearest: {w_rtn:.2f} (every u
 ```text
 exact: 11.00 | round-to-nearest: 1.00 (every update lost) | stochastic rounding: 10.98 +/- 1.54 over 200 runs
 ```
+
+<details class="walk" id="walk-lptrain" data-walk="qat/lptrain"><summary>Training in FP8: which tensor is rounded where</summary></details>
 
 ## Crossing over: QAT between CNNs and LLMs
 

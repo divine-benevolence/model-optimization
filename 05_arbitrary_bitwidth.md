@@ -108,6 +108,8 @@ for b in (3, 5, 6):
 6-bit x 1M: dense   750.0 kB | aligned   800.0 kB (5/word) | planes   750.0 kB | as INT8  1000.0 kB
 ```
 
+<details class="walk" id="walk-pack" data-walk="qat/pack"><summary>Packing odd widths: 3-bit or 6-bit codes into bytes</summary></details>
+
 ### Split layouts: how FP6-LLM makes 6 bits aligned
 
 Six bits do not divide 32, and dense 6-bit packing makes a GPU thread’s loads straddle words — unacceptable for a kernel that must read at full bandwidth. FP6-LLM (Xia et al., 2024) splits each 6-bit value into a **2-bit segment and a 4-bit segment**, stored in two separate arrays that are each perfectly aligned (16 two-bit pieces and 8 four-bit pieces per 32-bit word), and stitches them back in registers with shifts and ORs. The same trick generalises: any width is a sum of power-of-two widths (5 = 4 + 1, 3 = 2 + 1, 7 = 4 + 2 + 1), each stored as its own aligned plane. Bit-planes are the limiting case 1 + 1 + … + 1.
@@ -236,6 +238,8 @@ W3A4: exact = True, AND+popcount passes = 12  (relative cost 0.188 of W8A8)
 W2A2: exact = True, AND+popcount passes =  4  (relative cost 0.062 of W8A8)
 ```
 
+<details class="walk" id="walk-bitserial" data-walk="qat/bitserial"><summary>Bit-serial arithmetic: one bit-plane at a time</summary></details>
+
 ## Matryoshka and any-precision nesting
 
 {% include spec.html id="matq" %}
@@ -268,6 +272,8 @@ int2: sliced from int8  3.26 dB | direct absmax  0.23 dB | direct, tuned clip  5
 ```
 
 Slicing an untrained INT8 model is as good as or better than direct absmax quantization at each width (its two’s-complement slices keep the extra negative level and effectively clip the top), but both are far below a well-clipped direct quantizer at 2–3 bits, because the INT8 range was chosen for INT8. That gap is exactly what Matryoshka training closes: it moves the weights (and the shared range) so the coarse slices are good too, reporting int2 slices up to several points more accurate than directly trained int2 models.
+
+<details class="walk" id="walk-matq" data-walk="qat/matq"><summary>Matryoshka quantization: a 4-bit model inside the 8-bit one</summary></details>
 
 ## Where arbitrary widths are native
 

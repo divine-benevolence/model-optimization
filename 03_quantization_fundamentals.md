@@ -136,6 +136,8 @@ Group scales cost bits. A 16-bit scale per 128 weights adds 0.125 bits per weigh
 
 <div class="lab" data-lab="bpw" id="lab-bpw"><noscript>Interactive lab: effective bits per weight and model size for BF16, FP8, INT8, Q8_0, MXFP8, INT4 g128/g32, Q4_K, NVFP4, MXFP4, INT3 and ternary.</noscript></div>
 
+<details class="walk" id="walk-granularity" data-walk="calib/granularity"><summary>Per tensor, per channel, per group: how many scales one weight gets</summary></details>
+
 ## Static vs dynamic
 
 **Static** activation scales are fixed at calibration time and baked into the graph: no run-time cost, but the scale must cover every input the model will ever see. **Dynamic** scales are computed from each tensor (or each token) at run time: they adapt to outlier tokens at the price of a max-reduction before every quantized matmul. LLM serving uses dynamic per-token FP8 or INT8 activations almost everywhere; NPUs and microcontrollers use static scales because they cannot afford — or do not support — the reduction.
@@ -160,6 +162,8 @@ print(f"dynamic per-token  : {sq(X, dyn):5.1f} dB overall, {sq(X[quiet], dyn[qui
 static per-tensor  :  23.8 dB overall,  12.1 dB on ordinary tokens
 dynamic per-token  :  42.1 dB overall,  42.6 dB on ordinary tokens
 ```
+
+<details class="walk" id="walk-dynamic" data-walk="calib/dynamic"><summary>Dynamic quantization: the scale is measured while the model runs</summary></details>
 
 ## Weight-only vs weight-and-activation
 
@@ -232,6 +236,8 @@ print("outputs that differ from float rounding:", int((q_int != q_ref).sum()), "
 M = 0.0012  ->  M0 = 1319413953, n = 9,  M0*2^-(31+n) = 0.0012
 outputs that differ from float rounding: 72 of 100000 | max difference: 1 LSB
 ```
+
+<details class="walk" id="walk-intconv" data-walk="calib/intconv"><summary>PTQ end to end: one convolution executed with integers only</summary></details>
 
 ## PTQ vs QAT
 

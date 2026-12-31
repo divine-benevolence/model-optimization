@@ -85,6 +85,8 @@ per-tensor INT8 output SQNR: before CLE  35.2 dB, after CLE  39.3 dB
 
 CLE has limits worth knowing. It needs a positively homogeneous activation (ReLU, ReLU6 only within its linear region, LeakyReLU, PReLU with care; **not** SiLU, GELU or Swish), it can push activation ranges *up* (the scales move into the activations between the layers), and it interacts with ReLU6’s clip at 6 — AIMET replaces ReLU6 with ReLU before equalizing.
 
+<details class="walk" id="walk-cle" data-walk="ptq/cle"><summary>Cross-layer equalization: move range from one layer to the next</summary></details>
+
 ## Bias correction
 
 {% include spec.html id="bc" %}
@@ -110,6 +112,8 @@ print(f"output MSE                      : before {((Yq - Y) ** 2).mean():.5f}, a
 mean output shift per channel   : before 0.0708, after 2.32e-17
 output MSE                      : before 0.01749, after 0.00928
 ```
+
+<details class="walk" id="walk-bc" data-walk="ptq/bc"><summary>Bias correction: remove the average shift that rounding leaves</summary></details>
 
 ## BatchNorm re-estimation
 
@@ -150,6 +154,8 @@ stale statistics : BN output mean |mu| 0.008, std 0.752
 re-estimated     : BN output mean |mu| 0.011, std 1.002
 ```
 
+<details class="walk" id="walk-bnre" data-walk="ptq/bnre"><summary>BatchNorm re-estimation: measure the statistics again</summary></details>
+
 ## Data-free quantization: DFQ and ZeroQ
 
 {% include spec.html id="dfq" %}
@@ -175,6 +181,8 @@ re-estimated     : BN output mean |mu| 0.011, std 1.002
 </div>
 </figure>
 
+<details class="walk" id="walk-dfq" data-walk="ptq/dfq"><summary>Data-free ranges: read them from BatchNorm</summary></details>
+
 ### When synthetic images are not enough: a generator
 
 {% include spec.html id="zsq" %}
@@ -182,6 +190,8 @@ re-estimated     : BN output mean |mu| 0.011, std 1.002
 ZeroQ optimises a batch of images directly. That is enough to calibrate INT8 ranges, but reconstruction at 4 bits and below needs more varied inputs. **GDFQ** (Xu et al., 2020) trains a small generator whose images match the stored BatchNorm statistics *and* are classified as a requested class. **GENIE** (Jeon et al., 2023) optimises the generator’s latent codes together with the generator, then runs a block reconstruction on the result. With these, data-free results come close to those obtained with real calibration images at W4A4 (reported).
 
 One limit is worth knowing before you plan around it: the trick depends on stored BatchNorm statistics. A vision transformer or ConvNeXt has LayerNorm, stores none, and needs either real images or a method designed for it.
+
+<details class="walk" id="walk-zsq" data-walk="ptq/zsq"><summary>Zero-shot data: make an input that BatchNorm believes in</summary></details>
 
 ## AdaRound: learning to round
 
@@ -252,6 +262,8 @@ print(f"{bits}-bit output MSE: RTN {err(W_rtn):.3e} | AdaRound {err(W_ada):.3e} 
 <p>Run AdaRound layer by layer in network order, feeding each layer the outputs of the <em>already-quantized</em> upstream so it corrects accumulated error. 10 000 iterations per layer on ~1 000 images is the paper’s setting; AIMET defaults are similar. AdaRound composes with CLE and bias correction (do them first) and is pointless before QAT — QAT re-learns the weights and overwrites the rounding.</p>
 </div>
 
+<details class="walk" id="walk-adaround" data-walk="ptq/adaround"><summary>AdaRound: learn which weights to round up</summary></details>
+
 ### AdaQuant: let the weights move too
 
 {% include spec.html id="adaquant" %}
@@ -261,6 +273,8 @@ AdaRound allows each weight two values: the grid point below it and the one abov
 $$\min_{V,\,s_w,\,s_x}\ \big\| W X - Q_{s_w}(W + V)\, Q_{s_x}(X) \big\|_F^2 .$$
 
 More freedom gives a lower calibration error, and also more room to overfit. The authors’ rule of thumb is to use AdaQuant when you have more samples than unknowns per output, and to fall back to scale-only tuning for layers with fewer. The paper added two pieces that became standard: an **integer program** that assigns bits per layer from measured losses, and BatchNorm re-tuning at the end.
+
+<details class="walk" id="walk-adaquant" data-walk="ptq/adaquant"><summary>AdaQuant: let the weights move as well</summary></details>
 
 ## Optimal Brain Quantization: the Hessian route
 
@@ -303,11 +317,15 @@ W3 output error: nearest 0.0764 | fixed order (GPTQ) 0.0261 | greedy order (OBQ)
 
 The greedy order costs one inverse Hessian *per output row*. That is fine for a CNN with a few hundred rows and far too much for an LLM. GPTQ noticed that a fixed order loses little, and lets all rows share a single factorisation.
 
+<details class="walk" id="walk-obq" data-walk="ptq/obq"><summary>Optimal Brain Quantizer: fix the cheapest weight, repair the rest, repeat</summary></details>
+
 ## BRECQ and QDrop: reconstruct blocks, not layers
 
 {% include spec.html id="brecq" %}
 
 Layer-wise reconstruction ignores that an error in one layer can be compensated by the next. **BRECQ** (Li et al., 2021) reconstructs a whole *block* — a residual block, or a transformer layer — at once, minimising the block output error weighted by the (diagonal) Fisher information of the block output, which approximates how much each output dimension matters to the final loss. Blocks are the sweet spot between layer-wise (too local) and network-wise (overfits the small calibration set). BRECQ was the first PTQ method to reach usable 2-bit-weight ResNets, and it can also search mixed precision with the same machinery.
+
+<details class="walk" id="walk-brecq" data-walk="ptq/brecq"><summary>BRECQ and QDrop: judge a whole block, and train with half-quantized inputs</summary></details>
 
 {% include spec.html id="qdrop" %}
 
@@ -373,9 +391,13 @@ weight-MSE clip            output SQNR 15.30 dB
 output-MSE clip (SeqMSE)   output SQNR 15.93 dB
 ```
 
+<details class="walk" id="walk-seqmse" data-walk="ptq/seqmse"><summary>Sequential MSE: choose each scale by the layer output</summary></details>
+
 {% include spec.html id="adascale" %}
 
 **AdaScale** (AIMET, experimental in 2025) is the gradient-based sibling for LLMs: per transformer block, learn the weight scales and clipping thresholds by gradient descent against the FP block output — the same idea as OmniQuant’s learnable weight clipping (Chapter 8) — recovering INT4 weight loss without touching the weights themselves.
+
+<details class="walk" id="walk-adascale" data-walk="ptq/adascale"><summary>AdaScale: refine the range by gradient descent</summary></details>
 
 ## PTQ for vision transformers
 
@@ -406,6 +428,8 @@ values below 1 % : 89%
 ```
 
 At INT8 you rarely need any of this: per-channel weights and per-token or percentile ranges are usually enough. At W4A4, the methods above are what separates a working ViT from a broken one. In 2026 a second option gained ground, borrowed from LLMs: Hadamard rotations (Chapter 8).
+
+<details class="walk" id="walk-vitptq" data-walk="ptq/vitptq"><summary>Attention maps in a vision transformer: two step sizes, or a logarithm</summary></details>
 
 ## The edge PTQ pipeline
 

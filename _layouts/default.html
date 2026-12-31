@@ -28,6 +28,9 @@
   <link rel="stylesheet" href="{{ '/assets/css/mo.css' | relative_url }}">
   <link rel="stylesheet" href="{{ '/assets/vendor/katex/katex.min.css' | relative_url }}">
   {% include seo.html %}
+  {%- if content contains 'data-walk=' %}
+  <link rel="stylesheet" href="{{ '/assets/css/walk.css' | relative_url }}">
+  {%- endif %}
 </head>
 {%- comment -%} Locate this page in the navigation. {%- endcomment -%}
 {%- assign cur_part = "" -%}{%- assign page_part = "" -%}{%- assign page_n = "" -%}{%- assign page_nav_title = "" -%}{%- assign cur_idx = -1 -%}{%- assign k = 0 -%}
@@ -229,5 +232,8 @@
   {%- for s in page.scripts %}
   <script src="{{ s | prepend: "/assets/js/" | relative_url }}" defer></script>
   {%- endfor %}
+  {%- if content contains 'data-walk=' %}
+  <script src="{{ '/assets/js/walk.js' | relative_url }}" defer></script>
+  {%- endif %}
 </body>
 </html>

@@ -131,11 +131,15 @@ y = linear(torch.randn(2048, 4096, dtype=torch.half, device="cuda"))   # runs on
 </div>
 </figure>
 
+<details class="walk" id="walk-nm" data-walk="prune/nm"><summary>2:4 sparsity: two of every four weights</summary></details>
+
 ## Block sparsity
 
 {% include spec.html id="blocksp" %}
 
 Zero whole tiles — 16×16, 32×32 or the hardware’s MMA tile — and a kernel can skip a tile with one index check and run dense tensor-core math on the rest. Block sparsity costs more accuracy than unstructured at the same density (it removes groups that contain some important weights), so it needs training-time pruning (block movement pruning, Lagunas et al., 2021) and pays off at high sparsity, 70–90 %. It is also how *attention* sparsity is implemented (block-sparse attention masks, Chapter 17’s companion techniques).
+
+<details class="walk" id="walk-blocksp" data-walk="prune/blocksp"><summary>Block sparsity: zeros in tiles that match the vector unit</summary></details>
 
 ## Kernel patterns for CNNs
 
@@ -161,6 +165,8 @@ index bits per kernel: any 4 -> 7.0, 8 shapes -> 3
 ```
 
 Eight shapes keep about 90 % of what free choice would (0.798 of 0.887), and retraining recovers the rest. The catch is the compiler: without pattern-aware code generation these are ordinary zeros and nothing gets faster.
+
+<details class="walk" id="walk-pattern" data-walk="prune/pattern"><summary>Pattern pruning: every 3 × 3 kernel keeps four weights</summary></details>
 
 ## Activation sparsity
 
@@ -196,6 +202,8 @@ sparsity | threshold | relative output error | down-proj bytes read at batch 1
 ```
 
 Magnitude thresholding is cheap because small activations contribute little: removing the smallest quarter of entries costs a few percent of output error. (This is one random layer; real hidden states concentrate more energy in fewer entries, which is why TEAL reaches 40–50 % sparsity model-wide with small degradation.) The saving is real only at **batch 1 or small batches**: each token zeroes a different set of entries, and the kernel must read the union of the needed columns.
+
+<details class="walk" id="walk-actsp" data-walk="prune/actsp"><summary>Activation sparsity: skip the inputs that are zero</summary></details>
 
 ## Contextual (dynamic) sparsity
 
@@ -237,11 +245,15 @@ That is why contextual sparsity targets local, latency-bound inference, and why 
 <p>Weight sparsity, activation sparsity, MoE routing and low-bit quantization all remove “unneeded” information, and they compose poorly in practice — each assumes the others are absent. Is there a unified description (bits per useful MAC?) under which the best combination for a given chip can be optimised directly?</p>
 </div>
 
+<details class="walk" id="walk-dynsp" data-walk="prune/dynsp"><summary>Contextual sparsity: predict which neurons this token needs</summary></details>
+
 ## Training sparse from the start
 
 {% include spec.html id="rigl" %}
 
 Pruning needs a dense network first. **RigL** (Evci et al., 2020) never trains one. It starts from a random sparse mask, and every few hundred steps it *drops* the active weights with the smallest magnitude and *grows* the same number of inactive ones where the loss gradient is largest. Memory and compute stay at the sparse level, apart from the occasional dense gradient. The authors report matching or beating dense-to-sparse pruning on ResNet-50 when training runs longer. It is most useful where sparse kernels exist, on CPUs, FPGAs and sparse accelerators.
+
+<details class="walk" id="walk-rigl" data-walk="prune/rigl"><summary>RigL: sparse from the first step, with changing connections</summary></details>
 
 ## Crossing over: sparsity between CNNs and LLMs
 

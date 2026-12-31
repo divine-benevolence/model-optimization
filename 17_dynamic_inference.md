@@ -59,6 +59,8 @@ always full depth : accuracy 0.964
 
 On this synthetic difficulty distribution, a well-calibrated threshold (0.8) saves about 15 % of the layers at no accuracy cost, and a looser one trades accuracy for more. Real gains depend on how skewed difficulty is — CALM reported up to about 3× on some generation tasks — and on whether the system can exploit per-token depth at all: in a batch, the slowest token sets the pace unless the scheduler regroups work.
 
+<details class="walk" id="walk-earlyexit" data-walk="net/earlyexit"><summary>Early exit: stop when the answer is clear</summary></details>
+
 ## Token pruning and merging
 
 {% include spec.html id="tome" %}
@@ -118,6 +120,8 @@ print(f"relative MLP/linear cost {mlp_cost:.2f}, relative attention cost {attn_c
 tokens per block: [196, 188, 180, 172, 164, 156, 148, 140, 132, 124, 116, 108, 100]
 relative MLP/linear cost 0.78, relative attention cost 0.62; total patches still represented: 196
 ```
+
+<details class="walk" id="walk-tome" data-walk="net/tome"><summary>Token merging: join the patches that say the same</summary></details>
 
 ## Speculative decoding
 
@@ -187,6 +191,8 @@ The acceptance rate per token is $1 - \mathrm{TV}(p, q)$, so the whole game is a
 
 <div class="lab" data-lab="spec" id="lab-spec"><noscript>Interactive lab: Speculative decoding: acceptance, draft length and draft cost, and the best number of guesses.</noscript></div>
 
+<details class="walk" id="walk-specdec" data-walk="net/specdec"><summary>Speculative decoding: guess with a small model, check with the large one</summary></details>
+
 ## KV-cache eviction and compression
 
 {% include spec.html id="kvevict" %}
@@ -227,6 +233,8 @@ Eviction composes with KV quantization (Chapter 8: fewer tokens × fewer bits) a
 <p>Speculative decoding is exact; early exit, token merging and KV eviction are approximations. Could the verify-then-accept trick be extended to them — cheap approximate computation, verified in parallel by the full model, with an exactness guarantee?</p>
 </div>
 
+<details class="walk" id="walk-kvevict" data-walk="net/kvevict"><summary>KV eviction: forget the tokens nobody looks at</summary></details>
+
 ## Feature caching in diffusion models
 
 {% include spec.html id="featcache" %}
@@ -258,6 +266,8 @@ change threshold  deep evaluations 16/50  feature error 0.049
 ```
 
 The input drifts slowly at first and faster later. A fixed interval wastes work early and falls behind late; the threshold spends its evaluations where change happens. Reported speed-ups are about 2× for long samplers without retraining. Caching competes with step distillation ([Chapter 11](11_distillation.md)): with only four steps left there is nothing similar enough to reuse.
+
+<details class="walk" id="walk-featcache" data-walk="net/featcache"><summary>Feature caching in diffusion: reuse what hardly changes</summary></details>
 
 ## Crossing over: the same four ideas in vision and language
 

@@ -70,6 +70,8 @@ The deployed RepVGG is a VGG-style stack of 3×3 convs and ReLUs — the shape t
 
 <div class="lab" data-lab="rep" id="lab-rep"><noscript>Interactive lab: A 3 × 3 branch, a 1 × 1 branch and a skip, added up into one kernel that gives the same answer.</noscript></div>
 
+<details class="walk" id="walk-repvgg" data-walk="net/repvgg"><summary>RepVGG: train three branches, ship one</summary></details>
+
 ### Reparameterize so that it still quantizes: QARepVGG
 
 {% include spec.html id="qarep" %}
@@ -97,6 +99,8 @@ QARepVGG channel range max/min    1.1x | per-tensor INT8: worst channel error 0.
 
 YOLOv6 adopted the same line of thought, and quantization-friendly blocks are now a design requirement for edge detectors. If you already have a trained RepVGG, per-channel weights and partial quantization (find the bad layers, keep them at FP16) are the emergency repair.
 
+<details class="walk" id="walk-qarep" data-walk="net/qarep"><summary>QARepVGG: why the merged kernel is hard to quantize</summary></details>
+
 ## Diverse Branch Block
 
 {% include spec.html id="dbb" %}
@@ -114,11 +118,15 @@ If three branches help, why not more? The **Diverse Branch Block** (Ding et al.,
 
 DBB is a drop-in replacement for any $k\times k$ conv during training, reported to add 0.5–1.5 % ImageNet top-1 to standard backbones at **zero** inference cost.
 
+<details class="walk" id="walk-dbb" data-walk="net/dbb"><summary>Diverse Branch Block: more kinds of branches that still merge</summary></details>
+
 ## OREPA: reparameterize while training
 
 {% include spec.html id="orepa" %}
 
 The catch of DBB is training cost: every branch runs during training, with its own BN, so memory and time grow with branch count. **OREPA** (Hu et al., 2022) observes that the non-linearity of training-time BN is what stops the branches being merged *during* training; replace each branch’s BN with a learnable linear scaling (plus a single BN after the merged conv) and the whole block can be squeezed into one conv **online**, every iteration — reported about 70 % less training memory and roughly 2× faster training than DBB at similar accuracy.
+
+<details class="walk" id="walk-orepa" data-walk="net/orepa"><summary>OREPA: merge the kernels before the convolution, during training</summary></details>
 
 ## Depthwise-separable and grouped convolutions
 
@@ -147,6 +155,8 @@ C=512: standard 3x3   7398.8 M MACs | depthwise-separable   836.5 M MACs (0.113 
 
 The last column is the catch. The depthwise conv does very little arithmetic per byte moved — it is memory-bound on GPUs and under-utilises systolic arrays built for large dot products. Depthwise-separable networks are FLOP-efficient, not always latency-efficient: on a GPU, a regular conv with more FLOPs can be faster. That is why later mobile designs (MobileNetV4, FBNet, RepVGG-style blocks) mix them with regular convs according to *measured* latency.
 
+<details class="walk" id="walk-dwsep" data-walk="net/dwsep"><summary>Depthwise-separable convolution: filter first, mix afterwards</summary></details>
+
 ### Cheap features: GhostNet and partial convolution
 
 {% include spec.html id="ghost" %}
@@ -158,11 +168,15 @@ Look at the feature maps of a trained CNN and many are near-copies of others. Tw
 
 They answer different hardware. Ghost lowers FLOPs and suits mobile CPUs. PConv was motivated by the observation that depthwise convolutions have few FLOPs but run at low FLOP/s, because they move so much memory per operation. On GPUs and many NPUs, a regular convolution over few channels is the faster choice, and it has no depthwise ranges to upset an INT8 quantizer.
 
+<details class="walk" id="walk-ghost" data-walk="net/ghost"><summary>GhostNet and partial convolution: cheap copies of a few real features</summary></details>
+
 ## Inverted residuals, squeeze-excite and compound scaling
 
 {% include spec.html id="invres" %}
 
 **MobileNetV2** (Sandler et al., 2018) built the standard mobile block: **expand** with a 1×1 conv (ratio ~6), **depthwise** 3×3, **project** back with a *linear* 1×1 (no ReLU — a ReLU in the narrow space destroys information), with the residual connecting the *narrow* ends — an *inverted* residual. **Squeeze-and-excitation** (Hu et al., 2018) adds a cheap channel attention: global-average-pool, two small FC layers, a sigmoid gate per channel. **EfficientNet** (Tan & Le, 2019) scaled a searched base network with one coefficient $\phi$ for depth $\alpha^\phi$, width $\beta^\phi$ and resolution $\gamma^\phi$, with $\alpha\beta^2\gamma^2 \approx 2$ ($\alpha = 1.2, \beta = 1.1, \gamma = 1.15$) so each step of $\phi$ roughly doubles FLOPs. **MobileNetV4** (2024) unified the zoo into one *Universal Inverted Bottleneck* (optional depthwise convs before and after the expansion) and added a mobile-optimised multi-query attention, searched to be fast across CPUs, DSPs, GPUs, the Apple Neural Engine and Edge TPUs.
+
+<details class="walk" id="walk-invres" data-walk="net/invres"><summary>Inverted residual with squeeze-and-excitation: widen, filter, weigh, narrow</summary></details>
 
 ## Neural architecture search
 
@@ -209,6 +223,8 @@ choices per layer: 9; per unit (depth 2-4): 7,371; whole network: 2.18e+19 sub-n
 
 For LLMs, NAS appears in narrower forms: searching width/depth configurations for pruned models (Minitron’s candidate architectures, ModelOpt’s NAS), choosing hybrid layer patterns (which layers are attention vs SSM), and latency-aware selection of attention variants — the next section.
 
+<details class="walk" id="walk-nas" data-walk="net/nas"><summary>Architecture search with a latency term</summary></details>
+
 ## One network, many widths: slimmable and once-for-all
 
 {% include spec.html id="slim" %}
@@ -218,6 +234,8 @@ A phone app must run on last year’s flagship and on a five-year-old budget mod
 {% include pfig.html id="ofa" %}
 
 The idea returned in LLMs: **MatFormer**, used in Gemma 3n, nests a smaller feed-forward layer inside a larger one, so one checkpoint contains several models.
+
+<details class="walk" id="walk-slim" data-walk="net/slim"><summary>Slimmable and once-for-all: small networks inside a large one</summary></details>
 
 ## Efficient attention
 
@@ -255,6 +273,8 @@ These compose with everything else: GQA/MLA shrink the cache by architecture, KV
 <div class="callout ponder"><span class="ct">Open question</span>
 <p>Reparameterization trains a richer model than it deploys, and the extra structure provably adds nothing at inference — yet it improves accuracy. Is that purely an optimisation effect (a better-conditioned loss landscape), or does the over-parameterised training path find solutions a plain network cannot reach at all?</p>
 </div>
+
+<details class="walk" id="walk-effattn" data-walk="net/effattn"><summary>Grouped-query attention: several queries share one key and value</summary></details>
 
 ## Crossing over: architectures that borrowed from each other
 

@@ -86,11 +86,15 @@ With noisy labels and a tenth of the data, the student trained on the teacher’
 </div>
 </figure>
 
+<details class="walk" id="walk-kdlogit" data-walk="kd/kdlogit"><summary>Logit distillation: learn from the teacher’s doubts</summary></details>
+
 ## Feature distillation and attention transfer
 
 {% include spec.html id="kdfeat" %}
 
 Logits are a narrow channel — one vector per example. **FitNets** (Romero et al., 2014) also match **intermediate representations**: a learned linear “regressor” maps the student’s hidden state to the teacher’s width, and an L2 loss pulls them together. For thin, deep students, hint-based training converges where logit KD alone does not. In LLM compression, matching hidden states (and attention outputs) layer by layer is how TinyBERT and the Minitron pipeline accelerate recovery after pruning — the pruned student starts close to the teacher, so a per-layer feature loss is well posed.
+
+<details class="walk" id="walk-kdfeat" data-walk="kd/kdfeat"><summary>Feature distillation and attention transfer: match what is inside</summary></details>
 
 {% include spec.html id="at" %}
 
@@ -152,17 +156,23 @@ object covers 2.6% of the map; gradient there relative to average: {'MSE': 12.2,
 
 Distil the neck (FPN) features and the classification logits first; box regression needs a teacher only where the teacher’s box is better than the student’s. This is also the recovery step after pruning a YOLO model ([Chapter 14](14_pruning.md)).
 
+<details class="walk" id="walk-densekd" data-walk="kd/densekd"><summary>Distillation for detectors and segmenters: one distribution for each channel</summary></details>
+
 ## Relation-based distillation
 
 {% include spec.html id="kdrel" %}
 
 Instead of matching each example’s output, match the **geometry** of a batch. **RKD** (Park et al., 2019) penalises differences in normalised pairwise distances and in angles formed by triplets of embeddings; **CRD** (Tian et al., 2019) maximises mutual information between teacher and student representations with a contrastive objective. Relation losses are invariant to the embedding dimension and to rotations of the space — natural for retrieval and metric-learning students, where the distances *are* the product.
 
+<details class="walk" id="walk-kdrel" data-walk="kd/kdrel"><summary>Relational distillation: copy the distances, not the points</summary></details>
+
 ## Self-distillation and online (mutual) distillation
 
 {% include spec.html id="selfkd" %}
 
 The teacher need not be a different model. **Born-again networks** (Furlanello et al., 2018) train a second generation of the *same* architecture on the first generation’s soft targets — and it beats its teacher. **Be Your Own Teacher** (Zhang et al., 2019) attaches classifiers at intermediate depths and distils the deepest one into the shallower ones — which is exactly the training an early-exit network needs (Chapter 17). Self-distillation across checkpoints (an EMA of the weights as teacher) is a standard regulariser in self-supervised learning.
+
+<details class="walk" id="walk-selfkd" data-walk="kd/selfkd"><summary>Self-distillation: yesterday’s model teaches today’s</summary></details>
 
 {% include spec.html id="dml" %}
 
@@ -198,11 +208,15 @@ trained alone : 0.792, 0.783
 mutual (DML)  : 0.802, 0.801
 ```
 
+<details class="walk" id="walk-dml" data-walk="kd/dml"><summary>Mutual learning: two students teach each other</summary></details>
+
 ## Data-free distillation
 
 {% include spec.html id="dfkd" %}
 
 When the training data cannot be shared — medical, on-device, customer models — synthesise it from the teacher. **DeepInversion** (Yin et al., 2020) optimises random images so that the batch statistics at every BatchNorm layer match the teacher’s stored running statistics (the ZeroQ idea of Chapter 6), plus an image prior and a competition term with the student so the synthetic set covers what the student gets wrong. **DAFL** trains a generator instead. For LLMs the problem is easier: the teacher can simply **write its own training text** — sampling from the model is the data-free distillation of LLM-QAT (Chapter 10) and of many small-model pipelines.
+
+<details class="walk" id="walk-dfkd" data-walk="kd/dfkd"><summary>Data-free distillation: the teacher dreams up its own examples</summary></details>
 
 ## Distilling language models
 
@@ -241,6 +255,8 @@ teacher: two modes at -2.50 and +2.50, each std 0.70
 
 {% include recipe.html id="llm-smaller" %}
 
+<details class="walk" id="walk-seqkd" data-walk="kd/seqkd"><summary>Distilling language models: whose text is graded?</summary></details>
+
 ## Step distillation for diffusion models
 
 {% include spec.html id="stepkd" %}
@@ -251,6 +267,8 @@ A diffusion model’s cost is the number of denoising steps times the cost of th
 - **Distribution matching (DMD2)** (Yin et al., 2024) does not follow trajectories. It trains the few-step student so that its *distribution* of images matches the teacher’s, using the difference of two score networks as the gradient, plus an adversarial loss.
 
 By 2026, few-step models are released officially next to the base model: Black Forest Labs ships FLUX.2 [klein] distilled to 4 steps, against 50 for its base version. Distil the steps first, then quantize ([Chapter 15](15_low_rank_and_sharing.md), SVDQuant). Fewer steps leave less opportunity for errors to average out, so check quality again at the low step count. Feature caching ([Chapter 17](17_dynamic_inference.md)) relies on neighbouring steps being similar and is of little use once only four remain.
+
+<details class="walk" id="walk-stepkd" data-walk="kd/stepkd"><summary>Step distillation: two teacher steps in one</summary></details>
 
 ## Quantization-aware distillation (QAD)
 
@@ -343,6 +361,8 @@ distill_model = mtd.convert(student, mode=[("kd_loss", config)])                
 # ... train distill_model with a low LR on a few billion tokens, then export:
 # from modelopt.torch.export import export_hf_checkpoint; export_hf_checkpoint(student, export_dir="model-nvfp4-qad")
 ```
+
+<details class="walk" id="walk-qad" data-walk="kd/qad"><summary>Quantization-aware distillation: the float model teaches its quantized copy</summary></details>
 
 ## Fine-tuning after distillation
 

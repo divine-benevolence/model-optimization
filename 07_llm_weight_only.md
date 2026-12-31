@@ -119,6 +119,8 @@ INT4 g128: GPTQ + act-order 3.602e-04
 <p>Defaults that work: 128–512 calibration sequences of 2048 tokens from a general corpus (C4, FineWeb) or the target domain; group size 128; symmetric or asymmetric (asymmetric is slightly better at 4 bits); dampening 0.01, raised to 0.1 if the Cholesky fails; act-order on with <em>static groups</em> so kernels need no per-column index gather. Quantize layers sequentially and feed each layer the inputs produced by the already-quantized layers before it. A 70 B model takes a few GPU-hours.</p>
 </div>
 
+<details class="walk" id="walk-gptq" data-walk="llmq/gptq"><summary>GPTQ: round one column, let the others absorb the error</summary></details>
+
 ### GPTAQ: aim at the original output
 
 {% include spec.html id="gptaq" %}
@@ -162,6 +164,8 @@ error against the ORIGINAL output, W3
 ```
 
 The gain is largest when activations are quantized too, or when weights go below 4 bits. The authors report DeiT-S at W2A4 rising from 38.4 % to 46.8 % top-1. If you have used AdaRound on CNNs this will look familiar: good implementations always fed quantized inputs and matched full-precision outputs.
+
+<details class="walk" id="walk-gptaq" data-walk="llmq/gptaq"><summary>GPTAQ: aim at the output of the original model</summary></details>
 
 ## AWQ: protect the salient channels
 
@@ -221,6 +225,8 @@ AWQ (alpha* = 0.35)       : 3.788e-03
 
 AWQ needs only a forward pass and a small grid search per layer, is robust to the choice of calibration data (it fits one scalar per layer, not one rounding per weight), and its scaled weights are ordinary INT4 groups, so it runs on every W4A16 kernel. GPTQ and AWQ are close in accuracy at 4 bits; GPTQ usually wins at 3 bits; their combination (AWQ scaling, then GPTQ rounding) is common in production toolkits but buys little over either alone.
 
+<details class="walk" id="walk-awq" data-walk="llmq/awq"><summary>AWQ: scale up the columns that see large activations</summary></details>
+
 ## HQQ: no calibration data
 
 {% include spec.html id="hqq" %}
@@ -262,11 +268,15 @@ HQQ           weight MSE 1.003e-05   mean |error| 2.602e-03
 
 HQQ’s quality sits between RTN and GPTQ at 4 bits and degrades faster below; its niche is speed and the absence of data — quantize a 70 B model in minutes, then fine-tune adapters on top (Chapter 12).
 
+<details class="walk" id="walk-hqq" data-walk="llmq/hqq"><summary>HQQ: a robust fit without calibration data</summary></details>
+
 ## Dense-and-sparse: SpQR and SqueezeLLM
 
 {% include spec.html id="spqr" %}
 
 A few weights are far more sensitive than the rest — those in outlier input channels, and isolated ones with large Hessian-weighted error. **SpQR** (Dettmers et al., 2023) runs GPTQ but pulls out weights whose quantization error exceeds a threshold into a sparse FP16 matrix (well under 1 % of weights), and quantizes the group statistics themselves to 3 bits. **SqueezeLLM** (Kim et al., 2023) uses a sensitivity-weighted k-means (weights by the diagonal Fisher) to place non-uniform levels, plus the same dense-and-sparse split. Both reach near-lossless 3–4 bits but need custom sparse+dense kernels — a reason they influenced later methods more than they shipped.
+
+<details class="walk" id="walk-spqr" data-walk="llmq/spqr"><summary>SpQR and SqueezeLLM: keep the few sensitive weights exact</summary></details>
 
 ## Incoherence and vector quantization
 
@@ -304,9 +314,13 @@ k-means VQ, d=4, 256 centroids : 10.50 dB  (2 bits/weight)
 
 Read the rows in order. A 1-D k-means codebook (Lloyd–Max, a non-uniform scalar quantizer) already beats the uniform grid by placing levels where the Gaussian has mass — the *shaping* gain. Quantizing pairs, then quadruples, of weights jointly adds roughly 0.3 and then 0.9 dB more at the same 2 bits per weight — the *granular* gain of better space packing. Small per weight, but at 2 bits per weight a decibel is the difference between a usable and an unusable model. **QuIP#** (Tseng et al., 2024) uses the 8-dimensional **E8 lattice** (the densest packing in 8-D) as a codebook that needs no lookup table; **QTIP** (Tseng et al., 2024) replaces explicit codebooks with **trellis-coded quantization**, reaching effective dimensions above 100 with a hardware-friendly bit-shift trellis that decodes in registers. QTIP is the basis of the EXL3 format.
 
+<details class="walk" id="walk-quip" data-walk="llmq/quip"><summary>QuIP# and QTIP: mix the weights, then round them in groups</summary></details>
+
 {% include spec.html id="aqlm" %}
 
 **AQLM** (Egiazarian et al., 2024) is **additive** VQ: each group of 8 weights is the *sum* of one codeword from each of $M$ learned codebooks (e.g. $M = 1$ codebook of $2^{16}$ entries for 2 bits per weight), learned by beam search over codes and Adam over codebooks to minimise the layer output error. **PV-tuning** (Malinovskii et al., 2024) then fine-tunes the discrete codes and continuous codebooks end to end. AQLM + PV-tuning sits on the Pareto frontier around 2 bits per weight; the costs are hours to days of calibration and decoding kernels that are lookup-bound — check tokens per second, not just gigabytes.
+
+<details class="walk" id="walk-aqlm" data-walk="llmq/aqlm"><summary>AQLM: a group of weights as a sum of code words</summary></details>
 
 ## GGUF k-quants and the importance matrix
 
@@ -349,6 +363,8 @@ python convert_hf_to_gguf.py ./my-model --outtype f16 --outfile my-model-f16.ggu
 
 {% include recipe.html id="llm-cpu" %}
 
+<details class="walk" id="walk-gguf" data-walk="llmq/gguf"><summary>GGUF Q4_K: scales that are quantized themselves</summary></details>
+
 ## AutoRound
 
 {% include spec.html id="autoround" %}
@@ -367,11 +383,15 @@ ar = AutoRound(model, tok, bits=4, group_size=128, sym=True)        # ~200 iters
 ar.quantize_and_save("./qwen3-8b-w4g128", format="auto_gptq")       # or "auto_round", "auto_awq", "gguf:q4_k_m"
 ```
 
+<details class="walk" id="walk-autoround" data-walk="llmq/autoround"><summary>AutoRound: learn the rounding with the sign of the gradient</summary></details>
+
 ## EXL2 and EXL3: any average bit-rate
 
 {% include spec.html id="exl" %}
 
 ExLlamaV2’s **EXL2** format quantizes with GPTQ-style error feedback but lets each layer — and groups within layers — use a different bit-width (2, 3, 4, 5, 6, 8), chosen by measuring the error each choice causes, to hit an arbitrary *average* such as 3.25 or 4.65 bits per weight. You choose the model size that fits your VRAM and the format spends the bits where they matter most — arbitrary bit-width (Chapter 5) and mixed precision (Chapter 9) in one artefact. **EXL3** (2025) keeps the variable rate but replaces scalar rounding with QTIP trellis codes, improving quality most below 4 bits.
+
+<details class="walk" id="walk-exl" data-walk="llmq/exl"><summary>EXL2 and EXL3: any average bit-rate</summary></details>
 
 ## GPTQ on convolutions
 

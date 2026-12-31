@@ -57,6 +57,8 @@ step  9: sparsity 89.9% ####################################
 step 10: sparsity 90.0% ####################################
 ```
 
+<details class="walk" id="walk-magprune" data-walk="prune/magprune"><summary>Magnitude pruning with a gradual schedule</summary></details>
+
 ## Optimal Brain Damage and Optimal Brain Surgeon
 
 {% include spec.html id="obs" %}
@@ -99,11 +101,15 @@ prune 50%: output MSE  magnitude 0.75024 | OBS 0.00324
 prune 75%: output MSE  magnitude 3.87332 | OBS 0.01307
 ```
 
+<details class="walk" id="walk-obs" data-walk="prune/obs"><summary>Optimal Brain Damage and Optimal Brain Surgeon: ask the curvature</summary></details>
+
 ## Movement pruning
 
 {% include spec.html id="movement" %}
 
 Magnitude pruning asks which weights are small *now*. During fine-tuning on a new task, what matters is which weights are *moving toward zero*. **Movement pruning** (Sanh et al., 2020) accumulates the score $S = -\sum_t w\,\partial\mathcal{L}/\partial w$ — positive when a weight and its gradient have opposite signs, i.e. when training is growing it — and prunes the lowest scores. In transfer learning at high sparsity it clearly beats magnitude, which tends to keep weights that were large in pre-training but irrelevant to the task. Its block variant produces block-sparse BERT models with real speed-ups (Chapter 13).
+
+<details class="walk" id="walk-movement" data-walk="prune/movement"><summary>Movement pruning: keep the weights that are growing</summary></details>
 
 ## The lottery ticket hypothesis
 
@@ -129,6 +135,8 @@ Frankle & Carbin (2019) found that dense networks contain sparse subnetworks —
 <div class="algo-note"></div>
 </div>
 </figure>
+
+<details class="walk" id="walk-lth" data-walk="prune/lth"><summary>The lottery ticket: train, prune, rewind</summary></details>
 
 ## One-shot LLM pruning: SparseGPT
 
@@ -156,6 +164,8 @@ Retraining a 175 B model after pruning is out of reach. **SparseGPT** (Frantar &
 <div class="algo-note"><div class="algo-fig"></div></div>
 </div>
 </figure>
+
+<details class="walk" id="walk-sparsegpt" data-walk="prune/sparsegpt"><summary>SparseGPT: prune a column and repair the rest</summary></details>
 
 ## Wanda: pruning by weights and activations
 
@@ -227,11 +237,15 @@ Both activation-aware methods crush magnitude pruning on a layer with outlier in
 
 <div class="lab" data-lab="crit" id="lab-crit"><noscript>Interactive lab: Twelve weights and the size of their inputs: prune by magnitude or by Wanda and compare the damage.</noscript></div>
 
+<details class="walk" id="walk-wanda" data-walk="prune/wanda"><summary>Wanda: size of the weight times size of its input</summary></details>
+
 ## Channel and filter pruning
 
 {% include spec.html id="chanprune" %}
 
 Removing whole output channels makes every tensor smaller and dense, so the speed-up is real on any hardware — but each removal costs more accuracy than removing scattered weights, so it is always followed by fine-tuning (and BN re-estimation, Chapter 6). Two classic criteria: the **L1 norm** of each filter (Li et al., 2016), and **network slimming** (Liu et al., 2017) — train with an L1 penalty on BatchNorm scale factors γ, then remove channels whose γ shrank toward zero; BN’s γ is a learned, per-channel gate that already exists. Pruning a channel also removes the matching input channel of every consumer, which in residual networks means pruning coupled channels together (dependency graphs, as in Torch-Pruning).
+
+<details class="walk" id="walk-chanprune" data-walk="prune/chanprune"><summary>Channel pruning: remove whole filters and shrink both layers</summary></details>
 
 ### Which channels must go together: DepGraph
 
@@ -276,11 +290,15 @@ pruner = tp.pruner.BasePruner(model, torch.randn(1, 3, 224, 224), importance=imp
 pruner.step()                                                                   # then fine-tune with distillation
 ```
 
+<details class="walk" id="walk-depgraph" data-walk="prune/depgraph"><summary>DepGraph: which channels have to go together</summary></details>
+
 ### How much to remove from each layer: AMC and NetAdapt
 
 {% include spec.html id="amc" %}
 
 A uniform 30 % is never the best plan. Early layers are sensitive and expensive, late ones are redundant and cheap. **AMC** (He et al., 2018) lets a reinforcement-learning agent propose each layer’s ratio and rewards it for accuracy under a latency limit. **NetAdapt** (Yang et al., 2018) is a greedy loop that is easier to reproduce: try shrinking each layer until the *measured* latency falls by a fixed step, keep the option that loses the least accuracy, and repeat. Whichever you use, take latency from a lookup table measured on the device and never from FLOPs.
+
+<details class="walk" id="walk-amc" data-walk="prune/amc"><summary>AMC and NetAdapt: how much to remove from each layer</summary></details>
 
 ## Structured pruning of LLMs
 
@@ -315,6 +333,8 @@ ShortGPT would drop first: [4, 9, 11, 12] (lowest influence)
 
 {% include recipe.html id="llm-smaller" %}
 
+<details class="walk" id="walk-llmstruct" data-walk="prune/llmstruct"><summary>Structured pruning of a language model: neurons out, then distil</summary></details>
+
 ## MoE expert pruning: REAP
 
 {% include spec.html id="expertprune" %}
@@ -346,6 +366,8 @@ experts kept by REAP that frequency would prune: [8, 11, 13]
 ```
 
 {% include recipe.html id="moe-memory" %}
+
+<details class="walk" id="walk-expertprune" data-walk="prune/expertprune"><summary>REAP: remove the experts that are rarely needed</summary></details>
 
 ## One-shot vs iterative
 

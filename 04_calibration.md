@@ -88,11 +88,17 @@ min-max range  : [ -4.81,  40.00]
 EMA range      : [ -3.64,   3.67]   (typical batch max is about 3.7)
 ```
 
+<details class="walk" id="walk-minmax" data-walk="calib/minmax"><summary>Min–max, per tensor: a conv weight from float32 to int8</summary></details>
+
+<details class="walk" id="walk-ema" data-walk="calib/ema"><summary>Min–max with a moving average: an activation range from calibration batches</summary></details>
+
 ## Percentile
 
 {% include spec.html id="pct" %}
 
 Clip at the $p$-th percentile of $\vert x\vert$ (99.9 %, 99.99 %, 99.999 %) collected over the calibration set. Simple, robust to single outliers, and the right first try for post-ReLU CNN activations and vision transformers. Its weakness is the knob: the best percentile depends on bit-width and on the tensor, so production calibrators (TensorRT, ModelOpt) usually offer percentile *alongside* entropy and MSE and let you sweep.
+
+<details class="walk" id="walk-pct" data-walk="calib/pct"><summary>Percentile clipping: give up the tail to resolve the bulk</summary></details>
 
 ## KL-divergence (entropy) calibration
 
@@ -150,6 +156,8 @@ Laplace  INT8 KL threshold = 6.89   (max|x| = 8.49,  99.99th pct = 6.59)
 
 On smooth, unimodal tensors like these, KL lands within a few percent of the 99.99th percentile and of the INT8 MSE optimum (c* ≈ 4.0 σ for the Gaussian above). It differs where the histogram is lumpy: because it scores the *shape* of the bulk rather than the squared error of the tail, it will happily clip a small cluster of large values that a squared-error criterion would keep — fine for classification CNNs, and a known way to break LLM activations whose rare large values carry meaning.
 
+<details class="walk" id="walk-kl" data-walk="calib/kl"><summary>KL calibration: compare the histogram before and after</summary></details>
+
 ## MSE grid search
 
 {% include spec.html id="mse" %}
@@ -185,6 +193,8 @@ print(f"NVFP4, MSE-searched scale : {sq(x, nvfp4_blocks(x, True)):.2f} dB")
 NVFP4, scale = block amax : 20.71 dB
 NVFP4, MSE-searched scale : 21.18 dB
 ```
+
+<details class="walk" id="walk-mse" data-walk="calib/mse"><summary>MSE grid search: try many clips, keep the best</summary></details>
 
 ## ACIQ: the analytical clip
 
@@ -223,6 +233,8 @@ bits  alpha*/b (Laplace)  alpha*/sigma (Gaussian)
 
 These reproduce the constants in the ACIQ paper (2.83 b, 3.89 b, 5.03 b … for Laplace; 1.71 σ, 2.15 σ, 2.55 σ … for Gaussian). ACIQ’s value today is less the method than the lesson: the optimal clip is a property of the distribution’s shape and the bit-width, and you can reason about it before you run anything. Its weakness is the prior — use the Laplace constants on Gaussian data at 8 bits and you clip too wide (try it in the bench above).
 
+<details class="walk" id="walk-aciq" data-walk="calib/aciq"><summary>ACIQ: the best clip from a formula</summary></details>
+
 ## Learned ranges
 
 Two methods make the range itself a trainable parameter: **PACT** learns the ceiling of a clipped ReLU, and **LSQ / LSQ+** learn the step size (and offset) by gradient descent through the rounding. Both need training and are covered with QAT in Chapter 10; **AdaScale** and **OmniQuant’s learnable weight clipping** do the same block by block on calibration data (Chapters 6 and 8).
@@ -260,6 +272,8 @@ LLM.int8() decomposition            : relative error 0.0033  (6 of 1024 columns 
 ```
 
 The decomposition is lossless in practice but slow: the FP16 path, the gather and the scatter cost more than INT8 saves at small batch. Its lasting contribution is diagnostic — it named the outlier-feature problem that SmoothQuant, rotations and block-scaled formats (Chapter 8) then solved without a second datapath.
+
+<details class="walk" id="walk-oclip" data-walk="calib/oclip"><summary>Outlier decomposition: a dense small part and a sparse exact part</summary></details>
 
 ## Outlier channel splitting
 
@@ -309,6 +323,8 @@ print(f"INT4 per-tensor output error: before {np.linalg.norm(W@x - q4(W)@x):.3f}
 same function: True | max|W|: 2.0 -> 0.75
 INT4 per-tensor output error: before 7.453, after OCS 2.872
 ```
+
+<details class="walk" id="walk-ocs" data-walk="calib/ocs"><summary>Outlier channel splitting: halve the outlier, use it twice</summary></details>
 
 ## Calibration data and practice
 

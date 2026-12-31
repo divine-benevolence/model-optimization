@@ -90,11 +90,15 @@ SmoothQuant alpha=0.9: per-tensor  29.6 dB | per-token  29.7 dB
 
 The optimum sits in the middle: push too little and the activations still have outliers; push too much and the *weights* do. SmoothQuant made W8A8 INT8 accurate for OPT-175B, BLOOM-176B and GLM-130B (reporting up to 1.56× speed-up and 2× memory reduction over FP16) and remains the standard way to make activations INT8-friendly on CPUs, NPUs and Ampere GPUs. On FP8 hardware it is often unnecessary — E4M3’s floating exponent absorbs channel-scale differences that INT8’s uniform grid cannot.
 
+<details class="walk" id="walk-smooth" data-walk="llmq/smooth"><summary>SmoothQuant: move the difficulty from activations to weights</summary></details>
+
 ## ZeroQuant: fine-grained and dynamic
 
 {% include spec.html id="zeroq" %}
 
 ZeroQuant (Yao et al., 2022) established the hardware-friendly recipe that LLM serving still uses: **group-wise** weight quantization, **per-token dynamic** activation quantization computed inside fused kernels, and **layer-by-layer knowledge distillation** (LKD) to recover INT4/INT8 mixtures without the original training data. ZeroQuant-V2 added **low-rank compensation** (LoRC) — a small low-rank matrix fitted to the quantization error, the idea Chapter 15 develops as LQER and SVDQuant — and ZeroQuant-FP showed FP8 activations beat INT8 for LLMs.
+
+<details class="walk" id="walk-zeroq" data-walk="llmq/zeroq"><summary>ZeroQuant: many small scales, chosen on the fly</summary></details>
 
 ## RPTQ: reorder, then group
 
@@ -103,6 +107,8 @@ ZeroQuant (Yao et al., 2022) established the hardware-friendly recipe that LLM s
 If per-input-channel scales are impossible but group scales along the contraction dimension are possible (they are, with a group-wise GEMM), then put channels with similar ranges *in the same group*. RPTQ (Yuan et al., 2023) clusters activation channels by their (min, max) on calibration data with k-means, reorders the channels so that each cluster is contiguous, and gives each cluster its own scale. The permutation is folded into the producer’s output ordering and the consumer’s weight rows, so no gather runs at inference. Atom (2023) combined reordering with mixed precision — keep the outlier cluster in INT8, the rest in INT4.
 
 {% include pfig.html id="rptq" %}
+
+<details class="walk" id="walk-rptq" data-walk="llmq/rptq"><summary>RPTQ: sort the channels, then share scales</summary></details>
 
 ## OmniQuant: learn the transform and the clip
 
@@ -114,6 +120,8 @@ OmniQuant (Shao et al., 2023) makes two hand-designed choices learnable, block b
 - **Learnable equivalent transformation (LET)** — per-channel *scale and shift* for activations (SmoothQuant’s $s$, plus a shift that centres asymmetric channels), applied to the linear layers and to the query/key pair inside attention, all folded into neighbouring weights after training.
 
 Because the transforms are folded, the deployed model is an ordinary quantized model. OmniQuant gave strong W4A4, W3A16 and W2A16 results among reconstruction methods and is the template for AIMET’s AdaScale and for many 2024–25 successors.
+
+<details class="walk" id="walk-omni" data-walk="llmq/omni"><summary>OmniQuant: learn the smoothing and the clip</summary></details>
 
 ## Rotations: spread the outliers out
 
@@ -169,9 +177,13 @@ activation kurtosis:   222.3 ->  2.96   (Gaussian = 3)
 W4A4 (per-token A, per-channel W): plain 11.60 dB | rotated 15.79 dB
 ```
 
+<details class="walk" id="walk-quarot" data-walk="llmq/quarot"><summary>QuaRot: rotate the hidden states so that no channel stands out</summary></details>
+
 {% include spec.html id="spin" %}
 
 Not all rotations are equal: the variance of W4A4 accuracy across *random* Hadamard draws is large. **SpinQuant** (Liu et al., Meta, 2024) learns the rotation matrices instead, optimising them on the Stiefel manifold (Cayley SGD keeps them orthogonal) against the loss of the quantized network on a small calibration set, closing much of the W4A4KV4 gap that random rotations leave. SpinQuant rotations shipped in Meta’s quantized Llama models for on-device inference (ExecuTorch).
+
+<details class="walk" id="walk-spin" data-walk="llmq/spin"><summary>SpinQuant: learn the rotation</summary></details>
 
 {% include spec.html id="flat" %}
 
@@ -180,6 +192,8 @@ The 2024–25 generation generalises further. **DuQuant** combines block-diagona
 {% include pfig.html id="duquant" %}
 
 {% include pfig.html id="flat" %}
+
+<details class="walk" id="walk-flat" data-walk="llmq/flat"><summary>DuQuant, FlatQuant, OSTQuant: transforms with more freedom</summary></details>
 
 ## Does a rotation add operations to the graph? {#rotation-operations}
 
@@ -320,6 +334,8 @@ for bits in (4, 2):
 4-bit keys:   per-token 12.84 dB | per-channel 17.04 dB   ||  values: per-token 20.04 dB | per-channel 16.97 dB
 2-bit keys:   per-token -1.34 dB | per-channel  2.93 dB   ||  values: per-token  6.02 dB | per-channel  2.83 dB
 ```
+
+<details class="walk" id="walk-kvq" data-walk="llmq/kvq"><summary>KV-cache quantization: keys by channel, values by token</summary></details>
 
 ## Choosing a W+A scheme
 

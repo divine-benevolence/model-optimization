@@ -41,6 +41,8 @@ jobs:
 
       - name: Lab and instrument tests
         run: node tools/test_labs.js _site/assets/data/techniques.json
+      - name: Step-by-step walkthroughs compute, and every one that is used exists
+        run: node tools/test_walks.js
 
       - name: Rules of the guide, links, sources
         run: |

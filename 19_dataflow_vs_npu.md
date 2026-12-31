@@ -102,6 +102,8 @@ An NPU compiler’s job, per layer: split the computation into tiles that fit on
 
 **What to optimize for an NPU:** quantize to the array’s native formats (and match its scale granularity — often per-tensor activations); prune *structurally* (channels, not scattered weights); make layers multiples of the array dimensions; avoid unsupported ops (the fallback cliff, Chapter 18); shrink weights and activations so tiles fit and layers fuse; prefer regular convs over depthwise if the NPU has no depthwise engine. Batch helps throughput by reusing each fetched weight tile across more inputs.
 
+<details class="walk" id="walk-npusched" data-walk="net/npusched"><summary>NPU scheduling: tile the layer to fit the local memory</summary></details>
+
 ## Spatial dataflow: one engine per layer
 
 {% include spec.html id="dataflow" %}
@@ -181,6 +183,8 @@ W2A2: II =    8192 cycles ->    24414 frames/s at 200 MHz (budget used 57,056)
 ```
 
 The same budget buys roughly four times the throughput at W2A2 as at W4A4, and four times W8A8 again — arbitrary low bit-widths (Chapter 5) are a *compute* optimization on a dataflow fabric. And the balanced configuration shows the stage cycles nearly equal: an unbalanced pipeline wastes every engine that waits for the bottleneck.
+
+<details class="walk" id="walk-dataflow" data-walk="net/dataflow"><summary>Spatial dataflow: every layer gets its own engine</summary></details>
 
 ### Streamlining: thresholds instead of arithmetic
 

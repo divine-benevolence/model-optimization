@@ -55,6 +55,8 @@ per-channel weight range spread (max/min of channel absmax): before 1.0, after f
 
 The second line is why folding comes before calibration *and* why CLE (Chapter 6) exists: folding multiplies each channel by $\gamma/\sigma$, which can spread channel ranges far apart.
 
+<details class="walk" id="walk-bnfold" data-walk="net/bnfold"><summary>BatchNorm folding: the normalisation disappears into the weights</summary></details>
+
 ## Operator fusion
 
 {% include spec.html id="fusion" %}
@@ -87,6 +89,8 @@ attention, N=  2048: materialised     1.14 GB | FlashAttention  0.067 GB (    17
 attention, N=  8192: materialised    17.45 GB | FlashAttention  0.268 GB (    65x)
 attention, N= 32768: materialised   275.95 GB | FlashAttention  1.074 GB (   257x)
 ```
+
+<details class="walk" id="walk-fusion" data-walk="net/fusion"><summary>Operator fusion: one loop instead of three</summary></details>
 
 ## Constant folding, dead code and common subexpressions
 
@@ -146,6 +150,8 @@ after CSE: 4 nodes
 after DCE: 3 nodes -> {'y1': ('matmul', ['x', 'w_s']), 'z': ('add', ['y1', 'y1']), 'out': ('relu', ['z'])}
 ```
 
+<details class="walk" id="walk-constfold" data-walk="net/constfold"><summary>Constant folding, common subexpressions and dead code</summary></details>
+
 ## Layout transforms and tiling
 
 {% include spec.html id="layout" %}
@@ -172,6 +178,8 @@ SRAM  4096 KB -> tile 1168x1168: DRAM traffic   0.13 GB, intensity  1022.2 OP/by
 ```
 
 Bigger on-chip memory buys arithmetic intensity — the reason NPUs and dataflow chips (Chapter 19) spend so much area on SRAM.
+
+<details class="walk" id="walk-layout" data-walk="net/layout"><summary>Layout transforms: put together what is used together</summary></details>
 
 ## Winograd convolution
 
@@ -209,6 +217,8 @@ F(4x4,3x3): multiplications 144 -> 36 (4.00x fewer) | error in float 1e-15 | INT
 ```
 
 That is why CPU libraries use F(4×4) for FP32 and often F(2×2), or wider intermediates, for INT8. Per-tap scales or Winograd-aware QAT make the larger tile usable. Winograd applies only to stride-1 convolutions with small kernels, so it favours VGG- and RepVGG-style networks and does nothing for 1×1 or depthwise-heavy ones. It also conflicts with weight sparsity: the transformed kernel is dense.
+
+<details class="walk" id="walk-winograd" data-walk="net/winograd"><summary>Winograd: fewer multiplications for a 3-tap filter</summary></details>
 
 ## Memory planning and buffer reuse
 
@@ -275,6 +285,8 @@ Beyond planning, the execution order itself can be changed to reduce the peak (r
 
 <div class="lab" data-lab="arena" id="lab-arena"><noscript>Interactive lab: Ten buffers with their lifetimes: place them one by one, in order, or largest first, and compare the arena.</noscript></div>
 
+<details class="walk" id="walk-memplan" data-walk="net/memplan"><summary>Memory planning: tensors take turns in one arena</summary></details>
+
 ### Patch-based inference: when the first layers do not fit
 
 {% include spec.html id="patchinf" %}
@@ -305,6 +317,8 @@ whole image: peak 200 KB, 34.8 M MACs; stage output 16 KB; halo 13 px per side
 ```
 
 The count above pads every patch on all sides, so it is a slight overestimate. MCUNetV2 also moves receptive field from the early stage to the later ones during architecture search, which shrinks the halo.
+
+<details class="walk" id="walk-patchinf" data-walk="net/patchinf"><summary>Patch-based inference: run the first layers piece by piece</summary></details>
 
 ## Graph partitioning and placement
 
@@ -337,6 +351,8 @@ everything on the CPU        :  40.0 ms
 
 Fixes, in order of preference: replace the operator with a supported equivalent before export (e.g. GELU → a supported approximation, a custom op → standard ops); move the unsupported work to the start or end of the graph; implement it as a custom NPU kernel. TVM’s BYOC, ONNX Runtime execution providers, ExecuTorch delegates and Qualcomm QNN all expose the partition so you can inspect it.
 
+<details class="walk" id="walk-partition" data-walk="net/partition"><summary>Graph partitioning: which processor runs which layer</summary></details>
+
 ## Kernel auto-tuning
 
 {% include spec.html id="autotune" %}
@@ -367,6 +383,8 @@ def matmul_kernel(a_ptr, b_ptr, c_ptr, M, N, K, BM: tl.constexpr, BN: tl.constex
 <div class="callout ponder"><span class="ct">Open question</span>
 <p>Fusion is constrained by what a single kernel can keep on chip. Blackwell-class GPUs, wafer-scale chips and dataflow fabrics keep much more on chip, so the natural fusion boundary moves from “an operator” to “a layer” to “the whole model” (Chapter 19). At what point does graph optimization stop being a set of passes and become the hardware mapping problem itself?</p>
 </div>
+
+<details class="walk" id="walk-autotune" data-walk="net/autotune"><summary>Kernel auto-tuning: measure, do not guess</summary></details>
 
 ## Crossing over: compilers do not care what the model is called
 

@@ -75,6 +75,8 @@ Two 8-bit floats, standardised by NVIDIA, Arm and Intel (Micikevicius et al., 20
 
 With per-tensor or per-channel scaling, FP8 weights and per-token dynamic FP8 activations are close to lossless for nearly every LLM — which is why FP8 W8A8 is the default on Hopper (Chapter 8).
 
+<details class="walk" id="walk-fp8" data-walk="qat/fp8"><summary>Casting to FP8 (E4M3): sign, exponent, mantissa</summary></details>
+
 ## FP6 and FP4
 
 Below 8 bits the exponent/mantissa split is a real decision. The OCP MX specification defines **FP6 E3M2** (max 28) and **FP6 E2M3** (max 7.5), and **FP4 E2M1**, whose sixteen codes name only
@@ -177,6 +179,8 @@ Three lessons hide in those numbers. **Block size matters most**: INT4 with a sc
 <div class="callout hw"><span class="ct">Hardware, December 2026</span>
 <p>FP4 matrix math (NVFP4 and MXFP4) is native on NVIDIA Blackwell (B200, B300, GB200/GB300, RTX 50-series) and MXFP4/MXFP6 on AMD MI350/MI355X. NVIDIA’s next generation, Rubin, stays with NVFP4 as its inference format: 50 PFLOPS per GPU and 288 GB of HBM4 at 19.2 TB/s in NVIDIA’s specifications (22 at launch), with partner systems announced for the second half of 2026. Hopper (H100/H200) has FP8 but no FP4 or INT4 tensor cores — 4-bit weights there are dequantized to FP8/BF16 in the kernel and save memory, not math.</p>
 </div>
+
+<details class="walk" id="walk-fp4" data-walk="qat/fp4"><summary>Block-scaled FP4: MXFP4 and NVFP4</summary></details>
 
 ## Block floating point
 

@@ -122,6 +122,8 @@ The HAWQ series (Dong et al., 2019–2021) turned this into a method. **HAWQ-v1*
 </div>
 </figure>
 
+<details class="walk" id="walk-hawq" data-walk="ptq/hawq"><summary>Hessian-aware bit allocation: spend bits where the loss is curved</summary></details>
+
 ## Search-based allocation: HAQ and AutoQuantize
 
 {% include spec.html id="autoq" %}
@@ -142,6 +144,8 @@ model, search_state = mtq.auto_quantize(
     num_calib_steps=64, num_score_steps=128,
 )
 ```
+
+<details class="walk" id="walk-autoq" data-walk="ptq/autoq"><summary>Searching for bit-widths: propose, measure, reward</summary></details>
 
 ## Automatic mixed precision for training
 
@@ -170,6 +174,8 @@ master weight dtype            : torch.float32 | grad dtype: torch.float32
 ```
 
 AMP roughly halves activation memory and doubles matmul throughput versus FP32, with no accuracy cost; it is the baseline every low-precision training method in Chapter 10 (FP8, MXFP8, NVFP4 training) extends.
+
+<details class="walk" id="walk-amp" data-walk="qat/amp"><summary>Automatic mixed precision: scale the loss so that small gradients survive</summary></details>
 
 ## Which layers to keep high
 

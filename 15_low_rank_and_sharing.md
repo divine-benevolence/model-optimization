@@ -79,6 +79,8 @@ Even with whitening, LLM factorisation alone buys modest compression (10–30 % 
 
 <div class="lab" data-lab="svd" id="lab-svd"><noscript>Interactive lab: Rebuild a face, a tablecloth and noise from a few singular vectors, and see when factors stop saving space.</noscript></div>
 
+<details class="walk" id="walk-svd" data-walk="prune/svd"><summary>Truncated SVD: one large matrix becomes two thin ones</summary></details>
+
 ## Tucker and CP decomposition of convolutions
 
 {% include spec.html id="tensordec" %}
@@ -112,6 +114,8 @@ Tucker-2 rank  32: relative kernel error 0.664, FLOPs  4.3% of the dense conv
 Tucker-2 rank  64: relative kernel error 0.230, FLOPs 11.8% of the dense conv
 Tucker-2 rank  96: relative kernel error 0.214, FLOPs 22.4% of the dense conv
 ```
+
+<details class="walk" id="walk-tensordec" data-walk="prune/tensordec"><summary>Tucker and CP: a convolution becomes a chain of small ones</summary></details>
 
 ## Low-rank plus quantization
 
@@ -167,6 +171,8 @@ rank-32 BF16 + INT4 resid: relative error 0.0180   bits/weight 5.00
 
 {% include recipe.html id="diffusion" %}
 
+<details class="walk" id="walk-lrquant" data-walk="prune/lrquant"><summary>Low rank plus quantization: a float path for the outliers</summary></details>
+
 ## Clustering, palettization and Huffman coding
 
 {% include spec.html id="palett" %}
@@ -221,6 +227,8 @@ op_cfg = cto.coreml.OpPalettizerConfig(nbits=4, mode="kmeans", granularity="per_
 mlmodel = cto.coreml.palettize_weights(mlmodel, cto.coreml.OptimizationConfig(global_config=op_cfg))
 mlmodel.save("model-palettized.mlpackage")
 ```
+
+<details class="walk" id="walk-palett" data-walk="prune/palett"><summary>Palettization: a short list of values and an index for each weight</summary></details>
 
 ## Weight sharing more broadly
 

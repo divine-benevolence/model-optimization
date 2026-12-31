@@ -87,6 +87,8 @@ merged layer identical to adapter path: True
 
 Practical defaults (as of 2026): adapters on **all linear layers** (attention and MLP), rank 16–64, $\alpha = 2r$ or rsLoRA’s $\alpha/\sqrt{r}$ scaling for higher ranks, learning rate ~1–2 × 10⁻⁴ (10× the full fine-tuning rate). LoRA underperforms full fine-tuning on tasks that need a lot of new knowledge (continued pre-training, large domain shifts) and matches it on most instruction and preference tuning.
 
+<details class="walk" id="walk-lora" data-walk="kd/lora"><summary>LoRA: train a thin correction beside a frozen weight</summary></details>
+
 ## QLoRA
 
 {% include spec.html id="qlora" %}
@@ -132,6 +134,8 @@ Activations and the KV of long sequences come on top (gradient checkpointing kee
 
 <div class="lab" data-lab="ftmem" id="lab-ftmem"><noscript>Interactive lab: Memory for full fine-tuning, LoRA and QLoRA at any size and rank, against the memory you have.</noscript></div>
 
+<details class="walk" id="walk-qlora" data-walk="kd/qlora"><summary>QLoRA: a 4-bit base with a float adapter</summary></details>
+
 ## DoRA
 
 {% include spec.html id="dora" %}
@@ -158,11 +162,15 @@ identical to W0 at init: True
 trainable: 8704 vs LoRA 8192 vs full 262144
 ```
 
+<details class="walk" id="walk-dora" data-walk="kd/dora"><summary>DoRA: train direction and length apart</summary></details>
+
 ## AdaLoRA
 
 {% include spec.html id="adalora" %}
 
 A fixed rank everywhere wastes capacity on matrices that need little and starves those that need more. AdaLoRA (Zhang et al., 2023) parameterises each update as an SVD-like triple $P\Lambda Q$ (with orthogonality regularisers on $P$ and $Q$), scores each singular triplet by a smoothed sensitivity of the loss, and prunes low-importance singular values on a schedule — reallocating a **global** rank budget toward the layers (often the MLP and later layers) where it buys the most.
+
+<details class="walk" id="walk-adalora" data-walk="kd/adalora"><summary>AdaLoRA: give rank to the layers that need it</summary></details>
 
 ## LoRA+
 
@@ -186,6 +194,8 @@ print([f"group {i}: {len(g['params'])} tensors at lr {g['lr']:.1e}" for i, g in 
 ```text
 ['group 0: 2 tensors at lr 2.0e-04', 'group 1: 2 tensors at lr 3.2e-03']
 ```
+
+<details class="walk" id="walk-loraplus" data-walk="kd/loraplus"><summary>LoRA+: a faster learning rate for B</summary></details>
 
 ## Quantization-aware initialisation: LoftQ and PiSSA
 
@@ -240,6 +250,8 @@ for bits in (4, 2):
 ```
 
 On this synthetic matrix the initial gains are modest — a rank-32 adapter can only cancel the low-rank part of a mostly full-rank quantization error — but they are largest at 2 bits, where they matter, and the papers report that the better starting point compounds during fine-tuning: LoftQ and PiSSA beat QLoRA by wide margins on 2–3-bit bases after training, not just at step 0.
+
+<details class="walk" id="walk-loftq" data-walk="kd/loftq"><summary>LoftQ and PiSSA: start the adapter with something useful</summary></details>
 
 ## Serving many adapters
 
