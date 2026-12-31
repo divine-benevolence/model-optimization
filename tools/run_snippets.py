@@ -33,13 +33,13 @@ def run(code: str) -> str:
 def main(argv):
     check = "--check" in argv
     files = [a for a in argv if not a.startswith("--")]
-    stale = 0
+    stale = failed = 0
     for fn in files:
         src = open(fn).read()
         n = 0
 
         def sub(m):
-            nonlocal n, stale
+            nonlocal n, stale, failed
             code, old = m.group(1), m.group(2)
             if code.lstrip().startswith("# no-run"):
                 return m.group(0)
@@ -48,7 +48,7 @@ def main(argv):
                 out = run(code)
             except Exception as e:  # report and keep going
                 print(f"{fn}: block {n} FAILED\n{e}", file=sys.stderr)
-                stale += 1
+                failed += 1
                 return m.group(0)
             if out != old:
                 stale += 1
@@ -60,6 +60,8 @@ def main(argv):
         if not check and new != src:
             open(fn, "w").write(new)
         print(f"{fn}: {n} block(s) run")
+    if failed:
+        sys.exit(2)
     if check and stale:
         sys.exit(1)
 
