@@ -3,6 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <script src="{{ '/assets/js/i18n.js' | relative_url }}" data-dict="{{ '/i18n/' | relative_url }}" data-base="{{ site.baseurl }}"></script>
   <title>{% if page.url == "/" %}{{ site.title }}{% else %}{{ page.title }} — {{ site.short_title }}{% endif %}</title>
   <meta name="description" content="{{ page.description | default: site.description | strip_html | escape }}">
   <meta property="og:title" content="{% if page.url == '/' %}{{ site.title }}{% else %}{{ page.title }} — {{ site.short_title }}{% endif %}">

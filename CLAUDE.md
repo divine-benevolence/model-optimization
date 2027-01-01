@@ -49,3 +49,11 @@ python3 tools/run_snippets.py --check [0-9]*.md                 # code blocks pr
 - `assets/js/walk.js` is the engine and explains the format at the top; `assets/css/walk.css` its look. Packs here: `walk-calib.js`, `walk-kd.js`, `walk-llmq.js`, `walk-net.js`, `walk-prune.js`, `walk-ptq.js`, `walk-qat.js`.
   Engine, style, packs and `tools/test_walks.js` are the same files in every guide: change them everywhere at once.
 - `node tools/test_walks.js` runs every walkthrough with every setting. Numbers are computed in the page, never typed.
+
+## Languages
+
+- The chapters are written in English only. `assets/js/i18n.js` shows them in Chinese, block by block, from the generated dictionaries in
+  `i18n/zh/`. It is the same file in every guide: change it everywhere at once. Never edit a dictionary by hand.
+- After an edit the changed paragraph shows in English until the dictionaries are made again. How:
+  `scripts/guides-i18n/README.md` in `divine-benevolence.github.io`.
+- `translate="no"` on an element keeps it, and all inside it, in English.
